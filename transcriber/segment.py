@@ -124,6 +124,31 @@ def fill_gaps(mask: np.ndarray, cents: np.ndarray, dt: float) -> np.ndarray:
     return mask
 
 
+# ---------- octave errors ----------
+
+# A tracker that locks onto the 2nd harmonic (or a subharmonic) for a moment
+# reports a jump of almost exactly one octave that returns to the same note.
+# Real singers don't do that; a real octave leap holds. Excursions this short,
+# this close to ±1200 cents from the surrounding curve, are folded back.
+OCTAVE_CENTS = 1200.0
+OCTAVE_MAX_MS = 100.0
+OCTAVE_TOL_CENTS = 80.0  # harmonics sit exactly an octave up; allow tracker jitter and pitch movement
+OCTAVE_CONTEXT_MS = 400.0  # long enough that a 100 ms excursion can't move the context's median
+
+
+def fold_octave_blips(cents: np.ndarray, dt: float) -> np.ndarray:
+    context = sliding_median(cents, frames(OCTAVE_CONTEXT_MS, dt))
+    jump = cents - context
+    result = cents.copy()
+    longest = frames(OCTAVE_MAX_MS, dt)
+    for sign in (1, -1):
+        off_by_octave = np.abs(jump - sign * OCTAVE_CENTS) <= OCTAVE_TOL_CENTS
+        for a, b in runs(off_by_octave):
+            if b - a <= longest:
+                result[a:b] -= sign * OCTAVE_CENTS
+    return result
+
+
 # ---------- hysteresis quantizer ----------
 
 # Stay on the current note while the smoothed pitch is within this band of its
@@ -272,7 +297,7 @@ class TakeNotes:
 
 def transcribe(track, min_note_ms: float) -> TakeNotes:
     """A tracking.PitchTrack in, notes on the semitone grid out (frame indexes)."""
-    cents = track.cents()
+    cents = fold_octave_blips(track.cents(), track.dt)
     offset = tuning_offset(cents, track.dt)
     corrected = cents - offset
     mask = voicing_mask(corrected, track.voiced_prob, track.rms_db, track.dt)

@@ -128,3 +128,18 @@ class CleanUpTests(unittest.TestCase):
     def test_isolated_short_note_is_left_for_the_caller(self):
         pieces = [segment.Segment(0, 30, 64, 0), segment.Segment(40, 45, 66, 0)]
         self.assertEqual(len(segment.absorb_short(pieces, min_frames=10)), 2)
+
+
+class OctaveTests(unittest.TestCase):
+    def test_short_octave_jump_is_folded_back(self):
+        cents = curve((52, 0.4), (64, 0.06), (52, 0.4))
+        folded = segment.fold_octave_blips(cents, DT)
+        self.assertTrue(np.allclose(folded, 5200))
+
+    def test_held_octave_leap_is_kept(self):
+        cents = curve((52, 0.4), (64, 0.4))
+        np.testing.assert_array_equal(segment.fold_octave_blips(cents, DT), cents)
+
+    def test_short_fifth_is_not_an_octave_error(self):
+        cents = curve((52, 0.4), (59, 0.06), (52, 0.4))
+        np.testing.assert_array_equal(segment.fold_octave_blips(cents, DT), cents)
