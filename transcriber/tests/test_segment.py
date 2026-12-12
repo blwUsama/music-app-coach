@@ -70,3 +70,45 @@ class VoicingMaskTests(unittest.TestCase):
         mask = self.mask(cents, db=db)
         self.assertFalse(mask[:20].any())
         self.assertTrue(mask[20:].all())
+
+
+def notes(cents):
+    mask = np.isfinite(cents)
+    return [(s.pitch, s.first, s.end) for s in segment.quantize(cents, mask, DT)]
+
+
+class QuantizerTests(unittest.TestCase):
+    def test_vibrato_on_a_held_note_stays_one_note(self):
+        cents = curve((64, 1.5), vibrato_cents=80, vibrato_hz=6)
+        self.assertEqual([p for p, _, _ in notes(cents)], [64])
+
+    def test_step_gives_two_notes_with_the_boundary_in_place(self):
+        cents = curve((64, 0.5), (67, 0.5))
+        found = notes(cents)
+        self.assertEqual([p for p, _, _ in found], [64, 67])
+        self.assertLessEqual(abs(found[1][1] - 50), 2)  # within 20 ms of the true change
+
+    def test_short_blip_is_ignored(self):
+        cents = curve((64, 0.4), (66, 0.04), (64, 0.4))
+        self.assertEqual([p for p, _, _ in notes(cents)], [64])
+
+    def test_scoop_leaves_at_most_a_short_piece_before_the_note(self):
+        # The piece is absorbed by clean-up (see CleanUpTests); here only its size matters.
+        cents = np.concatenate([scoop(61, 64, 0.1), curve((64, 0.5))])
+        found = notes(cents)
+        self.assertEqual(found[-1][0], 64)
+        self.assertTrue(all(end - first <= 10 for _, first, end in found[:-1]))
+
+    def test_silence_splits_repeated_notes(self):
+        cents = curve((64, 0.3), (None, 0.1), (64, 0.3))
+        self.assertEqual([p for p, _, _ in notes(cents)], [64, 64])
+
+    def test_semitone_steps_with_vibrato(self):
+        cents = curve((64, 0.4), (65, 0.4), (64, 0.4), (62, 0.4), vibrato_cents=40)
+        self.assertEqual([p for p, _, _ in notes(cents)], [64, 65, 64, 62])
+
+    def test_cents_off_is_kept(self):
+        cents = curve((64, 0.5), offset_cents=-30)
+        found = segment.quantize(cents, np.isfinite(cents), DT)
+        self.assertEqual(found[0].pitch, 64)
+        self.assertAlmostEqual(found[0].cents_off, -30, delta=1)

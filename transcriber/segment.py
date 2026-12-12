@@ -7,6 +7,7 @@ docs/transcriber-plan.md, "Segmentation design", for the reasoning per stage.
 """
 
 import warnings
+from dataclasses import dataclass
 
 import numpy as np
 
@@ -121,3 +122,109 @@ def fill_gaps(mask: np.ndarray, cents: np.ndarray, dt: float) -> np.ndarray:
         if np.isfinite(before) and np.isfinite(after) and abs(after - before) <= GAP_FILL_MAX_CENTS:
             mask[start:end] = True
     return mask
+
+
+# ---------- hysteresis quantizer ----------
+
+# Stay on the current note while the smoothed pitch is within this band of its
+# centre. Wider than ±50 so vibrato and tracker jitter near the edge between two
+# semitones don't flip the note (a Schmitt trigger, not a rounding).
+BAND_CENTS = 70.0
+# Outside the band must last this long before the note changes: a vibrato peak
+# or a scoop overshoot is over by then, a real note change is not.
+MIN_SWITCH_MS = 60.0
+# Ignore the start of a note when picking its pitch: singers often scoop into a
+# note, and the scoop must not decide which note it was.
+SCOOP_SKIP_SHARE = 0.3
+SCOOP_SKIP_MIN_FRAMES = 10  # notes shorter than this are too short to skip anything
+STABILITY_WINDOW_MS = 50.0  # short median before measuring slope, so jitter isn't "movement"
+
+
+
+@dataclass
+class Segment:
+    first: int  # frame index
+    end: int  # one past the last frame
+    pitch: int  # MIDI
+    cents_off: float  # median distance from `pitch`, after the take's tuning offset
+
+
+def quantize(cents: np.ndarray, mask: np.ndarray, dt: float) -> list[Segment]:
+    """Notes from a tuning-corrected cents curve, one voiced run at a time."""
+    segments: list[Segment] = []
+    for start, end in runs(mask):
+        raw = cents[start:end]
+        decision = sliding_median(raw, frames(VIBRATO_WINDOW_MS, dt))
+        cuts = _switch_points(raw, decision, dt)
+        bounds = [0] + cuts + [end - start]
+        for a, b in zip(bounds[:-1], bounds[1:]):
+            if b > a:
+                segments.append(_segment(raw, a, b, start, dt))
+    return _merge_same_pitch(segments)
+
+
+def _switch_points(raw: np.ndarray, decision: np.ndarray, dt: float) -> list[int]:
+    finite = np.flatnonzero(np.isfinite(decision))
+    if finite.size == 0:
+        return []
+    current = round(decision[finite[0]] / CENTS_PER_SEMITONE)
+    hold = frames(MIN_SWITCH_MS, dt)
+    cuts: list[int] = []
+    pending: tuple[int, int] | None = None  # (candidate note, first frame outside the band)
+    for i in finite:
+        deviation = decision[i] - current * CENTS_PER_SEMITONE
+        if abs(deviation) <= BAND_CENTS:
+            pending = None
+            continue
+        candidate = round(decision[i] / CENTS_PER_SEMITONE)
+        if pending is None or pending[0] != candidate:
+            pending = (candidate, i)
+        if i - pending[1] + 1 >= hold:
+            cut = _place_cut(raw, pending[1], current, candidate, last_cut=cuts[-1] if cuts else 0)
+            cuts.append(cut)
+            current, pending = candidate, None
+    return cuts
+
+
+def _place_cut(raw: np.ndarray, detected: int, old: int, new: int, last_cut: int) -> int:
+    """Moves a switch back to where the raw curve crossed toward the new note.
+
+    The smoothed curve lags the voice by up to half its window, so the switch it
+    detects is late; the raw curve shows where the change really started.
+    """
+    midpoint = (old + new) / 2 * CENTS_PER_SEMITONE
+    toward_new = (lambda c: c > midpoint) if new > old else (lambda c: c < midpoint)
+    cut = detected
+    while cut - 1 > last_cut and (np.isnan(raw[cut - 1]) or toward_new(raw[cut - 1])):
+        cut -= 1
+    while cut < detected and np.isnan(raw[cut]):
+        cut += 1
+    return cut
+
+
+def _segment(raw: np.ndarray, a: int, b: int, offset: int, dt: float) -> Segment:
+    values = raw[a:b]
+    if b - a >= SCOOP_SKIP_MIN_FRAMES:
+        values = values[int(SCOOP_SKIP_SHARE * (b - a)):]
+    steady = sliding_median(values, frames(STABILITY_WINDOW_MS, dt))
+    rate = slope(steady, dt)
+    stable = values[np.isfinite(rate) & (np.abs(rate) < STABLE_SLOPE_CENTS_PER_S)]
+    if stable.size < 3:
+        stable = values[np.isfinite(values)]
+    centre = float(np.median(stable)) if stable.size else float(np.nanmedian(raw[a:b]))
+    pitch = round(centre / CENTS_PER_SEMITONE)
+    return Segment(offset + a, offset + b, pitch, centre - pitch * CENTS_PER_SEMITONE)
+
+
+def _merge_same_pitch(segments: list[Segment]) -> list[Segment]:
+    """Touching segments that landed on the same note after all are one note."""
+    merged: list[Segment] = []
+    for seg in segments:
+        if merged and merged[-1].end == seg.first and merged[-1].pitch == seg.pitch:
+            last = merged[-1]
+            total = (last.end - last.first) + (seg.end - seg.first)
+            cents = (last.cents_off * (last.end - last.first) + seg.cents_off * (seg.end - seg.first)) / total
+            merged[-1] = Segment(last.first, seg.end, last.pitch, cents)
+        else:
+            merged.append(seg)
+    return merged
