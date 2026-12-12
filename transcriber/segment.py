@@ -111,18 +111,27 @@ def runs(mask: np.ndarray) -> list[tuple[int, int]]:
 def voicing_mask(cents: np.ndarray, voiced_prob: np.ndarray, rms_db: np.ndarray, dt: float) -> np.ndarray:
     loud = np.percentile(rms_db, LOUD_PERCENTILE) if len(rms_db) else 0.0
     mask = hysteresis(voiced_prob, VOICING_ON, VOICING_OFF) & np.isfinite(cents) & (rms_db > loud - ENERGY_GATE_DB)
-    return fill_gaps(mask, cents, dt)
+    return fill_gaps(mask, cents, dt, rms_db)
 
 
-def fill_gaps(mask: np.ndarray, cents: np.ndarray, dt: float) -> np.ndarray:
+# A gap whose loudness drops this far under the quieter side is a consonant or
+# a breath between two sung notes ("da, da"), not the tracker blinking: it stays
+# a boundary even when short and on the same pitch. Same depth as a split dip.
+GAP_DIP_DB = 4.0
+
+
+def fill_gaps(mask: np.ndarray, cents: np.ndarray, dt: float, rms_db: np.ndarray | None = None) -> np.ndarray:
     mask = mask.copy()
     longest = frames(GAP_FILL_MS, dt)
     for start, end in runs(~mask):
         if start == 0 or end == len(mask) or end - start > longest:
             continue
         before, after = cents[start - 1], cents[end]
-        if np.isfinite(before) and np.isfinite(after) and abs(after - before) <= GAP_FILL_MAX_CENTS:
-            mask[start:end] = True
+        if not (np.isfinite(before) and np.isfinite(after) and abs(after - before) <= GAP_FILL_MAX_CENTS):
+            continue
+        if rms_db is not None and min(rms_db[start - 1], rms_db[end]) - rms_db[start:end].min() >= GAP_DIP_DB:
+            continue
+        mask[start:end] = True
     return mask
 
 

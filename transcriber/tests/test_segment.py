@@ -52,8 +52,15 @@ class VoicingMaskTests(unittest.TestCase):
         self.assertEqual(segment.hysteresis(prob, 0.15, 0.05).tolist(), [False, True, True, True, True, False])
 
     def test_short_same_pitch_dropout_is_filled(self):
+        # The tracker blinks while the voice carries on at the same loudness.
         cents = curve((64, 0.3), (None, 0.03), (64, 0.3))
-        self.assertTrue(self.mask(cents).all())
+        self.assertTrue(self.mask(cents, db=np.full(len(cents), -20.0)).all())
+
+    def test_short_same_pitch_gap_with_a_loudness_dip_stays_a_split(self):
+        cents = curve((64, 0.3), (None, 0.03), (64, 0.3))
+        db = np.full(len(cents), -20.0)
+        db[30:33] = -32  # the "d" of "da, da"
+        self.assertEqual(len(segment.runs(self.mask(cents, db=db))), 2)
 
     def test_short_dropout_between_different_pitches_stays_a_boundary(self):
         cents = curve((64, 0.3), (None, 0.03), (67, 0.3))
