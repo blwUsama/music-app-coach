@@ -327,6 +327,27 @@ def _touching(segments: list[Segment], i: int) -> bool:
         (i + 1 < len(segments) and segments[i + 1].first == segments[i].end)
 
 
+# ---------- confidence ----------
+
+# pYIN's voicing probability on clearly sung frames sits around 0.4-0.6, so
+# a mean of this much counts as fully voiced.
+FULL_VOICING_PROB = 0.5
+# Pitch spread (median absolute deviation) at which a note counts as unsteady.
+# ±50-cent vibrato has a MAD near 35 cents and should still be fairly confident.
+UNSTEADY_MAD_CENTS = 100.0
+
+
+def confidence(cents: np.ndarray, voiced_prob: np.ndarray) -> float:
+    """Lets the coach say "couldn't hear that clearly" instead of "wrong"."""
+    values = cents[np.isfinite(cents)]
+    if values.size == 0:
+        return 0.0
+    voicing = min(1.0, float(np.mean(voiced_prob)) / FULL_VOICING_PROB)
+    spread = float(np.median(np.abs(values - np.median(values))))
+    steadiness = max(0.0, 1.0 - spread / UNSTEADY_MAD_CENTS)
+    return voicing * steadiness
+
+
 # ---------- whole take ----------
 
 
@@ -334,6 +355,7 @@ def _touching(segments: list[Segment], i: int) -> bool:
 class TakeNotes:
     segments: list[Segment]
     tuning_offset_cents: float
+    confidences: list[float]
 
 
 def transcribe(track, min_note_ms: float) -> TakeNotes:
@@ -345,4 +367,5 @@ def transcribe(track, min_note_ms: float) -> TakeNotes:
     segments = quantize(corrected, mask, track.dt)
     segments = fold_octave_notes(segments, track.dt)
     segments = _merge_same_pitch(absorb_short(segments, frames(min_note_ms, track.dt)))
-    return TakeNotes(segments, offset)
+    sure = [confidence(corrected[s.first:s.end], track.voiced_prob[s.first:s.end]) for s in segments]
+    return TakeNotes(segments, offset, sure)

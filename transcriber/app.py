@@ -119,6 +119,8 @@ async def transcribe(
                     duration, time.perf_counter() - started, transcription.method)
 
     result = {"played": to_played(transcription.notes), "durationSeconds": round(duration, 3)}
+    if transcription.tuning_offset_cents is not None:
+        result["tuningOffsetCents"] = round(transcription.tuning_offset_cents, 1)
     if KEEP_DIR:
         _keep(data, suffix, result)
     return result

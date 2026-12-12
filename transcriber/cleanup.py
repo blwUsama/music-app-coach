@@ -26,6 +26,8 @@ class Note:
     start: float
     end: float
     amplitude: float
+    cents_off: float | None = None  # from the rounded pitch, after the take's tuning offset
+    confidence: float | None = None  # 0..1: how sure the tracker was this note is real and steady
 
     @property
     def duration(self) -> float:
@@ -93,13 +95,19 @@ def clean(notes: list[Note], monophonic: bool = True, min_duration_s: float = 0.
 
 
 def to_played(notes: list[Note]) -> list[dict]:
-    """The API's played-note shape (docs/note-format.md)."""
-    return [
-        {
+    """The API's played-note shape (docs/note-format.md). Engines that don't measure
+    cents or confidence (Basic Pitch) leave those keys out."""
+    played = []
+    for n in notes:
+        note = {
             "pitch": n.pitch,
             "time": round(n.start, 4),
             "duration": round(n.duration, 4),
             "velocity": round(min(1.0, max(0.0, n.amplitude)), 3),
         }
-        for n in notes
-    ]
+        if n.cents_off is not None:
+            note["centsOff"] = round(n.cents_off, 1)
+        if n.confidence is not None:
+            note["confidence"] = round(n.confidence, 2)
+        played.append(note)
+    return played

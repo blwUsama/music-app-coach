@@ -44,6 +44,7 @@ class Result:
     notes: list[Note]
     whistle_regions: list[tuple[float, float]]
     engine_note: str = ""
+    tuning_offset_cents: float | None = None  # engines that measure it (pyin + v1)
 
     @property
     def method(self) -> str:
@@ -102,19 +103,22 @@ def _transcribe_pyin(path: str, settings: Settings) -> Result:
     if settings.segmenter == HOLD:
         onsets = librosa.onset.onset_detect(y=audio, sr=tracking.SAMPLE_RATE, hop_length=tracking.HOP, units="frames")
         notes = whistle.track_to_notes(track.f0_hz, track.voiced_prob, set(onsets.tolist()), track.dt)
+        offset = None
     elif settings.segmenter == V1:
-        notes = _notes_v1(track, settings.min_note_ms)
+        notes, offset = _notes_v1(track, settings.min_note_ms)
     else:
         raise ValueError(f"Unknown segmenter {settings.segmenter!r}; use one of {SEGMENTERS}")
     notes = [n for n in notes if n.duration >= settings.min_note_ms / 1000]
-    return Result(notes, [], f"pyin ({family} range) + {settings.segmenter} segmenter")
+    return Result(notes, [], f"pyin ({family} range) + {settings.segmenter} segmenter", offset)
 
 
-def _notes_v1(track, min_note_ms: float) -> list[Note]:
+def _notes_v1(track, min_note_ms: float) -> tuple[list[Note], float]:
     import numpy as np
 
     import segment
 
     take = segment.transcribe(track, min_note_ms)
-    return [Note(s.pitch, s.first * track.dt, s.end * track.dt,
-                 round(float(np.mean(track.voiced_prob[s.first:s.end])), 3)) for s in take.segments]
+    notes = [Note(s.pitch, s.first * track.dt, s.end * track.dt,
+                  round(float(np.mean(track.voiced_prob[s.first:s.end])), 3), s.cents_off, c)
+             for s, c in zip(take.segments, take.confidences)]
+    return notes, take.tuning_offset_cents

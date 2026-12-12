@@ -30,7 +30,14 @@ because TensorFlow's first prediction is ~20 s slower than the rest.
 | Route | |
 |---|---|
 | `GET /health` | `{ "status": "ok", "model": true }` |
-| `POST /transcribe` | multipart `file` (WAV/MP3/OGG/FLAC, ≤ 20 MB, ≤ 60 s), `monophonic` (default true), `min_note_ms` (default 120) → `{ "played": [...], "durationSeconds": n }` |
+| `POST /transcribe` | multipart `file` (WAV/MP3/OGG/FLAC, ≤ 20 MB, ≤ 60 s), `monophonic` (default true), `min_note_ms` (default 120), `engine` (`basic-pitch` or `pyin`; default from `TRANSCRIBER_ENGINE`, else `basic-pitch`), `mode` (`hum`, `sing`, `whistle` or `auto`; pyin only) → `{ "played": [...], "durationSeconds": n }` |
+
+With `engine=pyin` each played note also carries `centsOff` (how far from the
+rounded pitch, after the take's tuning offset; −30 = 30 cents flat) and
+`confidence` (0–1, from voicing and pitch steadiness), and the response carries
+`tuningOffsetCents` (the whole take's constant offset). The .NET API ignores
+these fields for now; passing them through is the next step for the
+green / orange / red notes.
 
 WebM (what browsers record) is **not** supported because it needs ffmpeg.
 The web client converts recordings to WAV before uploading.

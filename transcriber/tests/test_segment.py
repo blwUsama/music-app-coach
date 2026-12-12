@@ -157,3 +157,15 @@ class OctaveTests(unittest.TestCase):
     def test_long_octave_note_is_kept(self):
         pieces = [segment.Segment(0, 30, 64, 0), segment.Segment(30, 80, 76, 0), segment.Segment(80, 110, 64, 0)]
         self.assertEqual([s.pitch for s in segment.fold_octave_notes(pieces, DT)], [64, 76, 64])
+
+
+class ConfidenceTests(unittest.TestCase):
+    def test_steady_voiced_note_is_confident(self):
+        self.assertGreater(segment.confidence(curve((64, 0.5)), np.full(50, 0.6)), 0.95)
+
+    def test_wobbly_or_doubtful_notes_are_less_confident(self):
+        steady = segment.confidence(curve((64, 0.5)), np.full(50, 0.6))
+        wobbly = segment.confidence(curve((64, 0.5), vibrato_cents=90), np.full(50, 0.6))
+        doubtful = segment.confidence(curve((64, 0.5)), np.full(50, 0.1))
+        self.assertLess(wobbly, steady)
+        self.assertLess(doubtful, 0.3)

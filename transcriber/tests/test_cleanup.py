@@ -57,3 +57,13 @@ class CleanTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PlayedShapeTests(unittest.TestCase):
+    def test_cents_and_confidence_only_when_measured(self):
+        from cleanup import Note, to_played
+
+        plain, measured = to_played([Note(60, 0, 1, 0.5), Note(62, 1, 2, 0.5, -12.34, 0.876)])
+        self.assertNotIn("centsOff", plain)
+        self.assertEqual(measured["centsOff"], -12.3)
+        self.assertEqual(measured["confidence"], 0.88)
