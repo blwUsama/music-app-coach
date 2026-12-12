@@ -6,9 +6,10 @@ Every entry it writes is marked provisional. What it guesses, and how:
 - Passes: stretches of sound split by silences longer than PASS_GAP_S.
 - Mode: whistle or voice by modes.detect (the service's own rule); voice is hum or
   sing from how much energy sits above BRIGHT_HZ (a closed mouth cuts it).
-- Bars: the first 8 bars or the whole reference, whichever the current
-  pipeline matches with fewer errors. A pass that matches neither well is
-  written with "skip": true so it doesn't pollute the scores.
+- Bars: the first 8 bars or the whole reference, whichever matches with fewer
+  errors. A pass that matches neither well is written with "skip": true so it
+  doesn't pollute the scores. Both choices take the better of every engine
+  given (--engines), so the labels don't favour the pipeline that drew them.
 Never overwrites a manifest: writes takes/manifest.draft.json if one exists.
 """
 
@@ -81,6 +82,7 @@ def main() -> None:
     parser.add_argument("--pickup", type=float, default=0)
     parser.add_argument("--singer", default="usama")
     parser.add_argument("--out", default="takes/manifest.json")
+    parser.add_argument("--engines", default="basic-pitch,pyin", help="judge bars and skips by the best of these")
     args = parser.parse_args()
 
     import librosa
@@ -94,30 +96,31 @@ def main() -> None:
         out = out.with_name(out.stem + ".draft.json")
     folder = out.parent.resolve()
     reference = load_reference(Path(args.reference).read_text(encoding="utf-8"))
-    transcriber = Transcriber(pipeline.Settings())
+    transcribers = {e: Transcriber(pipeline.Settings(engine=e)) for e in args.engines.split(",")}
     entries = []
     for take in args.takes:
         path = Path(take)
         audio, _ = librosa.load(str(path), sr=SAMPLE_RATE, mono=True)
-        heard, _ = transcriber.heard(path)
         found = passes(audio)
         if not found:
             entries.append({"file": _rel(path, folder), "ref": _rel(Path(args.reference), folder), "skip": True,
                             "provisional": True, "notes": "no pass found: near-silent or too short"})
         for a, b in found:
             mode, median_hz, brightness = guess_mode(audio[int(a * SAMPLE_RATE):int(b * SAMPLE_RATE)])
-            window = [h for h in heard if a <= h.time < b]
             best = None
-            for bars in BAR_CHOICES:
-                ref = [r for r in reference if bars is None or r.bar(4, args.pickup) <= bars]
-                rate = error_rate(summarize(compare(ref, window))) if window else 1.0
-                if best is None or rate < best[1]:
-                    best = (bars, rate)
+            for engine, transcriber in transcribers.items():
+                heard, _ = transcriber.heard(path, mode)
+                window = [h for h in heard if a <= h.time < b]
+                for bars in BAR_CHOICES:
+                    ref = [r for r in reference if bars is None or r.bar(4, args.pickup) <= bars]
+                    rate = error_rate(summarize(compare(ref, window))) if window else 1.0
+                    if best is None or rate < best[1]:
+                        best = (bars, rate, engine)
             entry = {"file": _rel(path, folder), "ref": _rel(Path(args.reference), folder), "mode": mode,
                      "bars": best[0], "pickup": args.pickup, "from_s": round(a, 1), "to_s": round(b, 1),
                      "singer": args.singer, "provisional": True,
                      "notes": f"guessed: median {median_hz:.0f} Hz, brightness {brightness:.3f}, "
-                              f"v0 err {100 * best[1]:.0f}% on {best[0] or 'all'} bars"}
+                              f"best err {100 * best[1]:.0f}% ({best[2]}) on {best[0] or 'all'} bars"}
             if best[1] > SKIP_ERROR_RATE:
                 entry["skip"] = True
                 entry["notes"] += "; skipped: matches the reference poorly (another tune?)"
