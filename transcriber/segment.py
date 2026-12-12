@@ -79,10 +79,12 @@ def tuning_offset(cents: np.ndarray, dt: float) -> float:
 # the plan's first guess of 0.6 / 0.4.
 VOICING_ON = 0.15
 VOICING_OFF = 0.05
-# Quieter than this under the take's loud level is breath or room noise, even if
-# the tracker found a period in it. Voiced frames of a hummed take sat at most
-# ~15 dB under its 95th-percentile loudness; noise sat ~40 dB under.
-ENERGY_GATE_DB = 30.0
+# Quieter than this under the take's loud level is near-silence, even if the
+# tracker found a period in it. Only a floor: takes get 20-35 dB quieter as a
+# whistler runs out of breath, and a 30 dB gate cut those notes while pYIN's own
+# voicing was right (on the scored takes: 30 / 45 / 60 dB gave err% median
+# 76 / 75 / 71). pYIN's voicing does the real work.
+ENERGY_GATE_DB = 60.0
 LOUD_PERCENTILE = 95
 # A dropout this short with the same pitch on both sides is the tracker
 # blinking, not the singer stopping.

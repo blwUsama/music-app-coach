@@ -66,7 +66,7 @@ class VoicingMaskTests(unittest.TestCase):
     def test_quiet_frames_are_gated_even_with_a_pitch(self):
         cents = curve((64, 0.6))
         db = np.full(len(cents), -20.0)
-        db[:20] = -60  # breathy start, 40 dB down
+        db[:20] = -20 - segment.ENERGY_GATE_DB - 10  # near-silence under the gate
         mask = self.mask(cents, db=db)
         self.assertFalse(mask[:20].any())
         self.assertTrue(mask[20:].all())
