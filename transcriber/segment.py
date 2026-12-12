@@ -327,6 +327,47 @@ def _touching(segments: list[Segment], i: int) -> bool:
         (i + 1 < len(segments) and segments[i + 1].first == segments[i].end)
 
 
+# ---------- repeated notes ----------
+
+# The pitch curve can't tell "da, da" on one pitch from one long "daa"; the
+# loudness can. A dip this deep (prominence, in dB, against the louder side's
+# neighbourhood) followed by a fresh attack starts a new note. Shallower wobble
+# is vibrato's amplitude side or breath.
+DIP_DB = 4.0
+DIP_SMOOTH_MS = 20.0  # removes frame-to-frame RMS ripple without blurring a consonant
+
+
+def split_at_dips(segments: list[Segment], cents: np.ndarray, rms_db: np.ndarray, dt: float,
+                  min_frames: int) -> list[Segment]:
+    """Splits each note at loudness dips; every piece must still be a real note long."""
+    from scipy.signal import find_peaks
+
+    window = frames(DIP_SMOOTH_MS, dt)
+    envelope = np.convolve(rms_db, np.ones(window) / window, mode="same") if window > 1 else rms_db
+    result: list[Segment] = []
+    for seg in segments:
+        local = envelope[seg.first:seg.end]
+        dips, _ = find_peaks(-local, prominence=DIP_DB, distance=min_frames)
+        cuts = [seg.first + d for d in dips]
+        bounds = [seg.first] + cuts + [seg.end]
+        if any(b - a < min_frames for a, b in zip(bounds[:-1], bounds[1:])):
+            bounds = _keep_long_pieces(bounds, min_frames)
+        if len(bounds) == 2:
+            result.append(seg)
+            continue
+        result += [_segment(cents, a, b, 0, dt) for a, b in zip(bounds[:-1], bounds[1:])]
+    return result
+
+
+def _keep_long_pieces(bounds: list[int], min_frames: int) -> list[int]:
+    """Drops cuts that would leave a piece shorter than a note, nearest the edges first."""
+    kept = [bounds[0]]
+    for cut in bounds[1:-1]:
+        if cut - kept[-1] >= min_frames and bounds[-1] - cut >= min_frames:
+            kept.append(cut)
+    return kept + [bounds[-1]]
+
+
 # ---------- confidence ----------
 
 # pYIN's voicing probability on clearly sung frames sits around 0.4-0.6, so
@@ -366,6 +407,8 @@ def transcribe(track, min_note_ms: float) -> TakeNotes:
     mask = voicing_mask(corrected, track.voiced_prob, track.rms_db, track.dt)
     segments = quantize(corrected, mask, track.dt)
     segments = fold_octave_notes(segments, track.dt)
-    segments = _merge_same_pitch(absorb_short(segments, frames(min_note_ms, track.dt)))
+    min_frames = frames(min_note_ms, track.dt)
+    segments = _merge_same_pitch(absorb_short(segments, min_frames))
+    segments = split_at_dips(segments, corrected, track.rms_db, track.dt, min_frames)
     sure = [confidence(corrected[s.first:s.end], track.voiced_prob[s.first:s.end]) for s in segments]
     return TakeNotes(segments, offset, sure)

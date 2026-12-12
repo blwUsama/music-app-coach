@@ -169,3 +169,32 @@ class ConfidenceTests(unittest.TestCase):
         doubtful = segment.confidence(curve((64, 0.5)), np.full(50, 0.1))
         self.assertLess(wobbly, steady)
         self.assertLess(doubtful, 0.3)
+
+
+def envelope(*parts) -> np.ndarray:
+    """(dB, seconds) pieces -> a loudness curve."""
+    return np.concatenate([np.full(round(sec / DT), db) for db, sec in parts])
+
+
+class DipSplitTests(unittest.TestCase):
+    def split(self, cents, db):
+        seg = segment.quantize(cents, np.isfinite(cents), DT)
+        return [(s.pitch, s.first, s.end) for s in segment.split_at_dips(seg, cents, db, DT, min_frames=12)]
+
+    def test_six_db_dip_splits_a_repeated_note(self):
+        cents = curve((64, 0.6))
+        db = envelope((-20, 0.28), (-28, 0.04), (-20, 0.28))
+        found = self.split(cents, db)
+        self.assertEqual([p for p, _, _ in found], [64, 64])
+        self.assertLessEqual(abs(found[1][1] - 30), 3)
+
+    def test_two_db_ripple_does_not_split(self):
+        cents = curve((64, 0.6))
+        t = np.arange(60) * DT
+        db = -20 + 1.0 * np.sin(2 * np.pi * 6 * t)
+        self.assertEqual(len(self.split(cents, db)), 1)
+
+    def test_dip_too_close_to_the_end_does_not_leave_a_sliver(self):
+        cents = curve((64, 0.6))
+        db = envelope((-20, 0.53), (-30, 0.03), (-20, 0.04))
+        self.assertEqual(len(self.split(cents, db)), 1)
