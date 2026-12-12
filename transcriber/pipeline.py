@@ -21,6 +21,9 @@ from cleanup import Note, clean, from_basic_pitch
 BASIC_PITCH = "basic-pitch"
 PYIN = "pyin"
 ENGINES = (BASIC_PITCH, PYIN)
+HOLD = "hold"  # whistle.py's segmenter, from v0
+V1 = "v1"  # segment.py: tuning offset, voicing hysteresis, hysteresis quantizer
+SEGMENTERS = (HOLD, V1)
 
 
 @dataclass(frozen=True)
@@ -33,6 +36,7 @@ class Settings:
     whistle_pyin: bool = True
     engine: str = BASIC_PITCH
     mode: str = "auto"  # hum, sing, whistle or auto (pyin engine only)
+    segmenter: str = V1  # pyin engine only
 
 
 @dataclass
@@ -95,7 +99,22 @@ def _transcribe_pyin(path: str, settings: Settings) -> Result:
     if family == modes.AUTO:
         family = modes.detect(audio, tracking.SAMPLE_RATE)
     track = tracking.track_pyin(audio, *modes.RANGES_HZ[family])
-    onsets = librosa.onset.onset_detect(y=audio, sr=tracking.SAMPLE_RATE, hop_length=tracking.HOP, units="frames")
-    notes = whistle.track_to_notes(track.f0_hz, track.voiced_prob, set(onsets.tolist()), track.dt)
+    if settings.segmenter == HOLD:
+        onsets = librosa.onset.onset_detect(y=audio, sr=tracking.SAMPLE_RATE, hop_length=tracking.HOP, units="frames")
+        notes = whistle.track_to_notes(track.f0_hz, track.voiced_prob, set(onsets.tolist()), track.dt)
+    elif settings.segmenter == V1:
+        notes = _notes_v1(track)
+    else:
+        raise ValueError(f"Unknown segmenter {settings.segmenter!r}; use one of {SEGMENTERS}")
     notes = [n for n in notes if n.duration >= settings.min_note_ms / 1000]
-    return Result(notes, [], f"pyin ({family} range) + hold segmenter")
+    return Result(notes, [], f"pyin ({family} range) + {settings.segmenter} segmenter")
+
+
+def _notes_v1(track) -> list[Note]:
+    import numpy as np
+
+    import segment
+
+    take = segment.transcribe(track)
+    return [Note(s.pitch, s.first * track.dt, s.end * track.dt,
+                 round(float(np.mean(track.voiced_prob[s.first:s.end])), 3)) for s in take.segments]

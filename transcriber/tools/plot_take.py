@@ -86,6 +86,8 @@ def main() -> None:
     parser.add_argument("--pickup", type=float, default=0)
     parser.add_argument("--mode", default="auto")
     parser.add_argument("--out", default="takes/plots")
+    parser.add_argument("--engine", default="basic-pitch")
+    parser.add_argument("--segmenter", default="v1")
     args = parser.parse_args()
 
     import pipeline
@@ -102,7 +104,7 @@ def main() -> None:
     if args.only:
         entries = [e for e in entries if args.only in (e.singer, e.mode, e.file.stem, e.id)]
 
-    transcriber = Transcriber(pipeline.Settings())
+    transcriber = Transcriber(pipeline.Settings(engine=args.engine, segmenter=args.segmenter))
     refs: dict = {}
     audio_cache: dict = {}
     for entry in entries:
@@ -111,7 +113,7 @@ def main() -> None:
         report = compare(reference_for(entry, refs), heard)
         if entry.file not in audio_cache:
             audio_cache = {entry.file: tracking.load(str(entry.file))}
-        out = Path(args.out) / f"{entry.id}.png"
+        out = Path(args.out) / f"{entry.id}-{args.engine}{'-' + args.segmenter if args.engine == 'pyin' else ''}.png"
         plot_pass(audio_cache[entry.file], entry.id, entry.mode, entry.from_s, entry.to_s, heard, report, out)
         print(f"wrote {out}")
 

@@ -171,7 +171,7 @@ def settings_from(args) -> pipeline.Settings:
     return pipeline.Settings(
         min_note_ms=args.min_note_ms, onset_threshold=args.onset, frame_threshold=args.frame,
         min_frequency_hz=args.fmin or None, max_frequency_hz=args.fmax or None, whistle_pyin=not args.no_whistle,
-        engine=args.engine)
+        engine=args.engine, segmenter=args.segmenter)
 
 
 def run_manifest(args, transcriber: Transcriber) -> None:
@@ -244,6 +244,7 @@ def main() -> None:
     live = pipeline.Settings()
     group = parser.add_argument_group("transcription settings (audio takes only; defaults = the live service)")
     group.add_argument("--engine", choices=pipeline.ENGINES, default=live.engine)
+    group.add_argument("--segmenter", choices=pipeline.SEGMENTERS, default=live.segmenter, help="pyin engine only")
     group.add_argument("--min-note-ms", type=float, default=live.min_note_ms)
     group.add_argument("--onset", type=float, default=live.onset_threshold, help="Basic Pitch onset threshold")
     group.add_argument("--frame", type=float, default=live.frame_threshold, help="Basic Pitch frame threshold")

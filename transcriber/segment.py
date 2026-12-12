@@ -228,3 +228,21 @@ def _merge_same_pitch(segments: list[Segment]) -> list[Segment]:
         else:
             merged.append(seg)
     return merged
+
+
+# ---------- whole take ----------
+
+
+@dataclass
+class TakeNotes:
+    segments: list[Segment]
+    tuning_offset_cents: float
+
+
+def transcribe(track) -> TakeNotes:
+    """A tracking.PitchTrack in, notes on the semitone grid out (frame indexes)."""
+    cents = track.cents()
+    offset = tuning_offset(cents, track.dt)
+    corrected = cents - offset
+    mask = voicing_mask(corrected, track.voiced_prob, track.rms_db, track.dt)
+    return TakeNotes(quantize(corrected, mask, track.dt), offset)
