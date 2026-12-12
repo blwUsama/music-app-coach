@@ -112,3 +112,19 @@ class QuantizerTests(unittest.TestCase):
         found = segment.quantize(cents, np.isfinite(cents), DT)
         self.assertEqual(found[0].pitch, 64)
         self.assertAlmostEqual(found[0].cents_off, -30, delta=1)
+
+
+class CleanUpTests(unittest.TestCase):
+    def test_scoop_piece_joins_the_note(self):
+        cents = np.concatenate([scoop(61, 64, 0.1), curve((64, 0.5))])
+        found = segment.absorb_short(segment.quantize(cents, np.isfinite(cents), DT), min_frames=12)
+        self.assertEqual([(s.pitch, s.first, s.end) for s in found], [(64, 0, 60)])
+
+    def test_short_piece_joins_the_closer_pitch(self):
+        pieces = [segment.Segment(0, 30, 64, 0), segment.Segment(30, 35, 66, 0), segment.Segment(35, 70, 67, 0)]
+        found = segment.absorb_short(pieces, min_frames=10)
+        self.assertEqual([(s.pitch, s.first, s.end) for s in found], [(64, 0, 30), (67, 30, 70)])
+
+    def test_isolated_short_note_is_left_for_the_caller(self):
+        pieces = [segment.Segment(0, 30, 64, 0), segment.Segment(40, 45, 66, 0)]
+        self.assertEqual(len(segment.absorb_short(pieces, min_frames=10)), 2)

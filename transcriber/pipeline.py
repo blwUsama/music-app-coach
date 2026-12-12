@@ -103,18 +103,18 @@ def _transcribe_pyin(path: str, settings: Settings) -> Result:
         onsets = librosa.onset.onset_detect(y=audio, sr=tracking.SAMPLE_RATE, hop_length=tracking.HOP, units="frames")
         notes = whistle.track_to_notes(track.f0_hz, track.voiced_prob, set(onsets.tolist()), track.dt)
     elif settings.segmenter == V1:
-        notes = _notes_v1(track)
+        notes = _notes_v1(track, settings.min_note_ms)
     else:
         raise ValueError(f"Unknown segmenter {settings.segmenter!r}; use one of {SEGMENTERS}")
     notes = [n for n in notes if n.duration >= settings.min_note_ms / 1000]
     return Result(notes, [], f"pyin ({family} range) + {settings.segmenter} segmenter")
 
 
-def _notes_v1(track) -> list[Note]:
+def _notes_v1(track, min_note_ms: float) -> list[Note]:
     import numpy as np
 
     import segment
 
-    take = segment.transcribe(track)
+    take = segment.transcribe(track, min_note_ms)
     return [Note(s.pitch, s.first * track.dt, s.end * track.dt,
                  round(float(np.mean(track.voiced_prob[s.first:s.end])), 3)) for s in take.segments]

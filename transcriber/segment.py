@@ -230,6 +230,37 @@ def _merge_same_pitch(segments: list[Segment]) -> list[Segment]:
     return merged
 
 
+# ---------- clean-up ----------
+
+
+def absorb_short(segments: list[Segment], min_frames: int) -> list[Segment]:
+    """A piece shorter than a real note joins the touching neighbour closest in pitch.
+
+    Scoops, glides and the tail of a vibrato swing leave such pieces. Dropping
+    them would leave a hole in the note; joining them keeps the note's full
+    length, which the coach's timing feedback needs. A short piece with no
+    touching neighbour stays and is judged by the caller's minimum length.
+    """
+    result = list(segments)
+    while True:
+        short = [i for i, s in enumerate(result) if s.end - s.first < min_frames and _touching(result, i)]
+        if not short:
+            return result
+        i = min(short, key=lambda k: result[k].end - result[k].first)
+        piece = result.pop(i)
+        candidates = [j for j in (i - 1, i) if 0 <= j < len(result)
+                      and (result[j].end == piece.first or result[j].first == piece.end)]
+        j = min(candidates, key=lambda k: (abs(result[k].pitch - piece.pitch), -(result[k].end - result[k].first)))
+        neighbour = result[j]
+        result[j] = Segment(min(neighbour.first, piece.first), max(neighbour.end, piece.end),
+                            neighbour.pitch, neighbour.cents_off)
+
+
+def _touching(segments: list[Segment], i: int) -> bool:
+    return (i > 0 and segments[i - 1].end == segments[i].first) or \
+        (i + 1 < len(segments) and segments[i + 1].first == segments[i].end)
+
+
 # ---------- whole take ----------
 
 
@@ -239,10 +270,12 @@ class TakeNotes:
     tuning_offset_cents: float
 
 
-def transcribe(track) -> TakeNotes:
+def transcribe(track, min_note_ms: float) -> TakeNotes:
     """A tracking.PitchTrack in, notes on the semitone grid out (frame indexes)."""
     cents = track.cents()
     offset = tuning_offset(cents, track.dt)
     corrected = cents - offset
     mask = voicing_mask(corrected, track.voiced_prob, track.rms_db, track.dt)
-    return TakeNotes(quantize(corrected, mask, track.dt), offset)
+    segments = quantize(corrected, mask, track.dt)
+    segments = _merge_same_pitch(absorb_short(segments, frames(min_note_ms, track.dt)))
+    return TakeNotes(segments, offset)
