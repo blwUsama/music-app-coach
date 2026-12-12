@@ -39,3 +39,34 @@ class TuningOffsetTests(unittest.TestCase):
 
     def test_too_little_voice_gives_zero(self):
         self.assertEqual(segment.tuning_offset(curve((None, 1), (64, 0.05)), DT), 0.0)
+
+
+class VoicingMaskTests(unittest.TestCase):
+    def mask(self, cents, prob=None, db=None):
+        prob = np.where(np.isfinite(cents), 0.4, 0.01) if prob is None else prob
+        db = np.where(np.isfinite(cents), -20.0, -70.0) if db is None else db
+        return segment.voicing_mask(cents, prob, db, DT)
+
+    def test_hysteresis_keeps_a_doubtful_frame_inside_a_note(self):
+        prob = np.array([0.01, 0.3, 0.3, 0.08, 0.3, 0.01])
+        self.assertEqual(segment.hysteresis(prob, 0.15, 0.05).tolist(), [False, True, True, True, True, False])
+
+    def test_short_same_pitch_dropout_is_filled(self):
+        cents = curve((64, 0.3), (None, 0.03), (64, 0.3))
+        self.assertTrue(self.mask(cents).all())
+
+    def test_short_dropout_between_different_pitches_stays_a_boundary(self):
+        cents = curve((64, 0.3), (None, 0.03), (67, 0.3))
+        self.assertEqual(len(segment.runs(self.mask(cents))), 2)
+
+    def test_long_silence_stays_silent(self):
+        cents = curve((64, 0.3), (None, 0.2), (64, 0.3))
+        self.assertEqual(len(segment.runs(self.mask(cents))), 2)
+
+    def test_quiet_frames_are_gated_even_with_a_pitch(self):
+        cents = curve((64, 0.6))
+        db = np.full(len(cents), -20.0)
+        db[:20] = -60  # breathy start, 40 dB down
+        mask = self.mask(cents, db=db)
+        self.assertFalse(mask[:20].any())
+        self.assertTrue(mask[20:].all())
