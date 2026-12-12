@@ -210,3 +210,9 @@ class RobustnessTests(unittest.TestCase):
         mask = np.ones(len(cents), dtype=bool)  # as if gap fill had bridged the dropout
         found = segment.quantize(cents, mask, DT)
         self.assertEqual([s.pitch for s in found], [64, 67])
+
+    def test_single_dropout_inside_a_steady_note_does_not_poison_the_pitch(self):
+        cents = curve((64, 1.2))
+        cents[57] = np.nan  # gap-filled frame: the mask says voiced, the curve has no pitch
+        found = segment.quantize(cents, np.ones(len(cents), dtype=bool), DT)
+        self.assertEqual([s.pitch for s in found], [64])

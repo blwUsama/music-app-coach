@@ -261,7 +261,8 @@ def _segment(raw: np.ndarray, a: int, b: int, offset: int, dt: float) -> Segment
         values = values[int(SCOOP_SKIP_SHARE * (b - a)):]
     steady = sliding_median(values, frames(STABILITY_WINDOW_MS, dt))
     rate = slope(steady, dt)
-    stable = values[np.isfinite(rate) & (np.abs(rate) < STABLE_SLOPE_CENTS_PER_S)]
+    # np.gradient reads only the neighbours, so a NaN frame can get a finite slope.
+    stable = values[np.isfinite(values) & np.isfinite(rate) & (np.abs(rate) < STABLE_SLOPE_CENTS_PER_S)]
     if stable.size < 3:
         stable = values[np.isfinite(values)]
     centre = float(np.median(stable)) if stable.size else float(np.nanmedian(raw[a:b]))
