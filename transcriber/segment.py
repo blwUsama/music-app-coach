@@ -303,6 +303,25 @@ def absorb_short(segments: list[Segment], min_frames: int) -> list[Segment]:
                             neighbour.pitch, neighbour.cents_off)
 
 
+# A short note an octave off both neighbours is the same harmonic lock, caught
+# after segmentation (when it lasted too long for the curve-level fold).
+OCTAVE_NOTE_MAX_MS = 200.0
+OCTAVE_NOTE_SLACK = 2  # semitones: the melody may move a little around the octave error
+
+
+def fold_octave_notes(segments: list[Segment], dt: float) -> list[Segment]:
+    result = list(segments)
+    longest = frames(OCTAVE_NOTE_MAX_MS, dt)
+    for i in range(1, len(result) - 1):
+        note, before, after = result[i], result[i - 1], result[i + 1]
+        if note.end - note.first > longest:
+            continue
+        for sign in (1, -1):
+            if all(abs(note.pitch - n.pitch - sign * 12) <= OCTAVE_NOTE_SLACK for n in (before, after)):
+                result[i] = Segment(note.first, note.end, note.pitch - sign * 12, note.cents_off)
+    return result
+
+
 def _touching(segments: list[Segment], i: int) -> bool:
     return (i > 0 and segments[i - 1].end == segments[i].first) or \
         (i + 1 < len(segments) and segments[i + 1].first == segments[i].end)
@@ -324,5 +343,6 @@ def transcribe(track, min_note_ms: float) -> TakeNotes:
     corrected = cents - offset
     mask = voicing_mask(corrected, track.voiced_prob, track.rms_db, track.dt)
     segments = quantize(corrected, mask, track.dt)
+    segments = fold_octave_notes(segments, track.dt)
     segments = _merge_same_pitch(absorb_short(segments, frames(min_note_ms, track.dt)))
     return TakeNotes(segments, offset)

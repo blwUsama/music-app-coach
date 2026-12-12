@@ -149,3 +149,11 @@ class OctaveTests(unittest.TestCase):
         folded = segment.fold_into_range(cents)
         self.assertTrue(np.allclose(folded[130:160], 5700))
         self.assertTrue(np.allclose(folded[100:130], 5500))
+
+    def test_short_note_an_octave_off_both_neighbours_is_folded(self):
+        pieces = [segment.Segment(0, 30, 64, 0), segment.Segment(30, 45, 77, 0), segment.Segment(45, 80, 65, 0)]
+        self.assertEqual([s.pitch for s in segment.fold_octave_notes(pieces, DT)], [64, 65, 65])
+
+    def test_long_octave_note_is_kept(self):
+        pieces = [segment.Segment(0, 30, 64, 0), segment.Segment(30, 80, 76, 0), segment.Segment(80, 110, 64, 0)]
+        self.assertEqual([s.pitch for s in segment.fold_octave_notes(pieces, DT)], [64, 76, 64])
