@@ -1,0 +1,5 @@
+# Developer tools only (plots, metrics, synthetic takes); the service does not need these.
+-r requirements.txt
+matplotlib==3.11.2
+mir_eval==0.8.2
+pretty_midi==0.2.11.post0
