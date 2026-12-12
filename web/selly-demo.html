@@ -1,0 +1,1143 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hackstage Practice Coach — Selly Demo</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    /* ========================================================================
+       DESIGN TOKENS — copied from prototype for visual consistency
+       ======================================================================== */
+    :root {
+      --bg: #0d0d12;
+      --panel: #14141c;
+      --panel-2: #1c1c28;
+      --line: #2a2a38;
+      --text: #f0f0f4;
+      --muted: #8a8a94;
+      --accent: #f5b942;
+      --accent-ink: #1a1400;
+      --good: #4cc38a;
+      --bad: #ef5d5d;
+      --warn: #f0a04b;
+      --extra: #a78bfa;
+      --radius: 12px;
+      color-scheme: dark;
+      font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    }
+
+    /* ========================================================================
+       RESET & BASE
+       ======================================================================== */
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      min-height: 100vh;
+      background: linear-gradient(180deg, #0d0d12 0%, #111118 100%);
+      color: var(--text);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    /* ========================================================================
+       LAYOUT
+       ======================================================================== */
+    .page { max-width: 1200px; margin: 0 auto; padding: 0 24px 60px; }
+
+    /* Header */
+    .hero {
+      text-align: center;
+      padding: 60px 20px 40px;
+      position: relative;
+      overflow: hidden;
+    }
+    .hero::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(ellipse 60% 40% at 50% 0%, rgba(245,185,66,0.08) 0%, transparent 60%),
+        radial-gradient(ellipse 40% 30% at 50% 100%, rgba(167,139,250,0.06) 0%, transparent 50%);
+      pointer-events: none;
+    }
+    .hero-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 16px;
+      background: rgba(245,185,66,0.12);
+      border: 1px solid rgba(245,185,66,0.3);
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--accent);
+      margin-bottom: 20px;
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+    }
+    .hero-badge::before {
+      content: '';
+      width: 8px; height: 8px;
+      background: var(--accent);
+      border-radius: 50%;
+      animation: pulse-glow 2s ease-in-out infinite;
+    }
+    @keyframes pulse-glow {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(245,185,66,0.6); }
+      50% { box-shadow: 0 0 0 8px rgba(245,185,66,0); }
+    }
+    .hero h1 {
+      font-size: clamp(36px, 5vw, 56px);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.1;
+      margin-bottom: 12px;
+      position: relative;
+    }
+    .hero h1 span { color: var(--accent); }
+    .hero p.lead {
+      font-size: clamp(16px, 2vw, 20px);
+      color: var(--muted);
+      max-width: 640px;
+      margin: 0 auto;
+      font-weight: 400;
+    }
+
+    /* Section */
+    .section { margin-top: 48px; }
+    .section-header {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 24px;
+      margin-bottom: 20px;
+      flex-wrap: wrap;
+    }
+    .section-title { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; }
+    .section-subtitle { color: var(--muted); font-size: 14px; margin-top: 4px; }
+
+    /* ========================================================================
+       PIANO ROLL (adapted from prototype)
+       ======================================================================== */
+    .piano-roll-container {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+    .pr-frame { display: flex; border-radius: var(--radius); overflow: hidden; background: var(--panel); }
+    .pr-keys { flex: none; border-right: 1px solid var(--line); }
+    .pr-scroll { flex: 1; min-width: 0; overflow-x: auto; overflow-y: hidden; }
+    .pr-grid { display: block; outline: none; touch-action: pan-x pan-y; }
+    .pr-status { min-height: 1.4em; margin: 12px 16px 16px; font-size: 13px; color: var(--muted); }
+
+    /* Play button row */
+    .pr-controls {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 14px 16px;
+      background: var(--panel-2);
+      border-top: 1px solid var(--line);
+      flex-wrap: wrap;
+    }
+    .btn {
+      font: inherit;
+      color: var(--text);
+      background: var(--panel-2);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 10px 18px;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s, color 0.15s;
+      font-weight: 500;
+    }
+    .btn:hover:not(:disabled) { border-color: var(--muted); }
+    .btn:disabled { opacity: 0.45; cursor: default; }
+    .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+    .btn.primary:hover:not(:disabled) { background: #e5a83a; border-color: #e5a83a; }
+    .btn.ghost { background: transparent; }
+    .btn-icon { display: inline-flex; align-items: center; gap: 8px; }
+
+    /* ========================================================================
+       JACKPOT MODAL
+       ======================================================================== */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.85);
+      backdrop-filter: blur(4px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      z-index: 1000;
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 0.3s ease, visibility 0.3s ease;
+    }
+    .modal-overlay.open { opacity: 1; visibility: visible; }
+    .modal {
+      width: 100%;
+      max-width: 720px;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      overflow: hidden;
+      transform: scale(0.95) translateY(20px);
+      transition: transform 0.3s ease;
+      box-shadow: 0 24px 48px rgba(0,0,0,0.4), 0 0 0 1px rgba(245,185,66,0.1);
+    }
+    .modal-overlay.open .modal { transform: scale(1) translateY(0); }
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 20px 24px;
+      border-bottom: 1px solid var(--line);
+      background: linear-gradient(90deg, rgba(245,185,66,0.1) 0%, rgba(167,139,250,0.08) 100%);
+    }
+    .modal-title { font-size: 18px; font-weight: 700; color: var(--accent); }
+    .modal-close {
+      width: 36px; height: 36px;
+      border-radius: 10px;
+      border: 1px solid var(--line);
+      background: var(--panel-2);
+      color: var(--muted);
+      cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      transition: all 0.15s;
+    }
+    .modal-close:hover { border-color: var(--bad); color: var(--bad); }
+    .modal-body { padding: 24px; }
+    .modal-footer {
+      display: flex;
+      gap: 12px;
+      justify-content: flex-end;
+      padding: 16px 24px;
+      border-top: 1px solid var(--line);
+      background: var(--panel-2);
+    }
+
+    /* Video preview card */
+    .video-preview {
+      aspect-ratio: 9 / 16;
+      background: linear-gradient(180deg, #0a0a0f 0%, #14141c 100%);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      overflow: hidden;
+      position: relative;
+      margin-bottom: 20px;
+    }
+    .video-preview::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(ellipse at 50% 30%, rgba(245,185,66,0.15) 0%, transparent 50%),
+        radial-gradient(ellipse at 50% 70%, rgba(167,139,250,0.1) 0%, transparent 40%);
+      pointer-events: none;
+    }
+    .video-preview-content {
+      position: relative;
+      z-index: 1;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      text-align: center;
+    }
+    .video-phone-frame {
+      width: 100%;
+      max-width: 280px;
+      aspect-ratio: 9 / 16;
+      background: #000;
+      border-radius: 28px;
+      border: 8px solid #1a1a1a;
+      box-shadow:
+        0 0 0 2px #333,
+        0 24px 48px rgba(0,0,0,0.5),
+        inset 0 1px 0 rgba(255,255,255,0.05);
+      position: relative;
+      overflow: hidden;
+    }
+    .video-phone-frame::before {
+      content: '';
+      position: absolute;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 120px; height: 6px;
+      background: #2a2a2a;
+      border-radius: 3px;
+      z-index: 10;
+    }
+    .video-phone-frame::after {
+      content: '';
+      position: absolute;
+      bottom: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 134px; height: 5px;
+      background: #2a2a2a;
+      border-radius: 2.5px;
+      z-index: 10;
+    }
+    .video-content {
+      width: 100%;
+      height: 100%;
+      position: relative;
+    }
+    .video-track {
+      width: 100%;
+      height: 65%;
+      background: linear-gradient(180deg, #0f0f14 0%, #1a1a24 100%);
+      position: relative;
+      overflow: hidden;
+    }
+    .video-track::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(245,185,66,0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(245,185,66,0.03) 1px, transparent 1px);
+      background-size: 24px 24px;
+    }
+    .note-lane {
+      position: absolute;
+      left: 0; right: 0;
+      height: 8%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+    }
+    .note-block {
+      width: 60px; height: 100%;
+      background: linear-gradient(135deg, var(--accent) 0%, #e5a83a 100%);
+      border-radius: 4px;
+      box-shadow: 0 2px 8px rgba(245,185,66,0.4);
+      animation: note-fall 0.6s ease-out forwards;
+      opacity: 0;
+      transform: translateY(-20px);
+    }
+    @keyframes note-fall {
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .note-block:nth-child(1) { animation-delay: 0.1s; width: 40px; }
+    .note-block:nth-child(2) { animation-delay: 0.2s; width: 50px; }
+    .note-block:nth-child(3) { animation-delay: 0.3s; width: 45px; }
+    .note-block:nth-child(4) { animation-delay: 0.4s; width: 55px; }
+    .note-block:nth-child(5) { animation-delay: 0.5s; width: 35px; }
+    .note-block:nth-child(6) { animation-delay: 0.6s; width: 50px; }
+    .video-caption-area {
+      height: 35%;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+    .caption-handle { color: var(--accent); font-weight: 600; font-size: 13px; text-align: left; }
+    .caption-text { color: #fff; font-size: 13px; line-height: 1.4; text-align: left; opacity: 0.95; }
+    .caption-hashtags { color: rgba(255,255,255,0.6); font-size: 11px; text-align: left; line-height: 1.5; }
+
+    /* ========================================================================
+       CAPTION DISPLAY
+       ======================================================================== */
+    .caption-card {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 20px 24px;
+      margin-bottom: 16px;
+    }
+    .caption-label { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); margin-bottom: 10px; }
+    .caption-content { font-size: 15px; line-height: 1.6; color: var(--text); white-space: pre-wrap; }
+    .caption-content .handle { color: var(--accent); font-weight: 600; }
+    .caption-content .hashtag { color: var(--extra); }
+    .copy-btn { margin-top: 12px; }
+
+    /* ========================================================================
+       FEATURE GRID
+       ======================================================================== */
+    .feature-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 16px;
+      margin-top: 24px;
+    }
+    .feature-card {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 24px;
+      transition: border-color 0.2s, transform 0.2s;
+    }
+    .feature-card:hover { border-color: var(--accent); transform: translateY(-2px); }
+    .feature-icon {
+      width: 40px; height: 40px;
+      border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      margin-bottom: 14px;
+      font-size: 18px;
+    }
+    .feature-icon.epic6 { background: rgba(76,195,138,0.15); color: var(--good); }
+    .feature-icon.epic10 { background: rgba(245,185,66,0.15); color: var(--accent); }
+    .feature-icon.social { background: rgba(167,139,250,0.15); color: var(--extra); }
+    .feature-title { font-size: 16px; font-weight: 600; margin-bottom: 6px; }
+    .feature-desc { font-size: 13px; color: var(--muted); line-height: 1.5; }
+
+    /* ========================================================================
+       FOOTER
+       ======================================================================== */
+    .footer {
+      margin-top: 60px;
+      padding-top: 32px;
+      border-top: 1px solid var(--line);
+      text-align: center;
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .footer a { color: var(--accent); }
+
+    /* ========================================================================
+       RESPONSIVE
+       ======================================================================== */
+    @media (max-width: 720px) {
+      .page { padding: 0 16px 40px; }
+      .hero { padding: 40px 16px 30px; }
+      .pr-controls { justify-content: center; }
+      .modal-body { padding: 20px; }
+      .modal-footer { flex-direction: column-reverse; }
+      .modal-footer .btn { width: 100%; justify-content: center; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <!-- ========================================================================
+         HERO
+         ======================================================================== -->
+    <header class="hero">
+      <div class="hero-badge">Selly Demo — Hackstage Festival 2025</div>
+      <h1>Hackstage <span>Practice Coach</span></h1>
+      <p class="lead">Turn practice into progress. AI-powered piano coaching with instant feedback, social-ready highlights, and viral-ready video exports.</p>
+    </header>
+
+    <!-- ========================================================================
+         PIANO ROLL DEMO (Epic 6 — Editing)
+         ======================================================================== -->
+    <section class="section">
+      <div class="section-header">
+        <div>
+          <h2 class="section-title">Interactive Piano Roll</h2>
+          <p class="section-subtitle">Epic 6 — Real-time note editing with coach overlay (read-only demo)</p>
+        </div>
+      </div>
+
+      <div class="piano-roll-container" id="pianoRollContainer">
+        <div class="pr-frame">
+          <canvas class="pr-keys" id="keysCanvas" aria-hidden="true"></canvas>
+          <div class="pr-scroll" id="scroller">
+            <canvas class="pr-grid" id="gridCanvas" tabindex="0" aria-label="Piano roll demo — Ode to Joy"></canvas>
+          </div>
+        </div>
+        <p class="pr-status" id="status">Click play to hear Ode to Joy • Drag to scroll • This is a read-only demo</p>
+
+        <div class="pr-controls">
+          <button class="btn btn-icon primary" id="playBtn" aria-label="Play">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+            <span>Play</span>
+          </button>
+          <button class="btn btn-icon" id="pauseBtn" aria-label="Pause" disabled>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M6 4h4v16H6V4zm8 0h4v16h-4V4z"/></svg>
+            <span>Pause</span>
+          </button>
+          <button class="btn btn-icon ghost" id="restartBtn" aria-label="Restart">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 0 0-9-9v9h11z"/><path d="M3 12a9 9 0 0 1 9-9V3H3v11z"/></svg>
+            <span>Restart</span>
+          </button>
+          <div style="flex:1"></div>
+          <span class="muted" style="font-size:13px; font-variant-numeric: tabular-nums;" id="timeDisplay">0:00 / 0:16</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================================
+         JACKPOT VIDEO GENERATOR (Epic 10 Concept)
+         ======================================================================== -->
+    <section class="section">
+      <div class="section-header">
+        <div>
+          <h2 class="section-title">Jackpot Video Generator</h2>
+          <p class="section-subtitle">Epic 10 — One-tap viral video export with auto-captions & hashtags</p>
+        </div>
+      </div>
+
+      <div style="display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-start;">
+        <!-- Left: Generate Button + Preview -->
+        <div style="flex: 1; min-width: 320px;">
+          <button class="btn primary btn-icon" id="jackpotBtn" style="width: 100%; padding: 18px 24px; font-size: 16px; justify-content: center; gap: 12px;">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"></polygon><rect x="1" y="5" width="15" height="14" rx="2" ry="2"></rect></svg>
+            <span>Generate Jackpot Video</span>
+          </button>
+          <p class="muted" style="margin-top: 10px; font-size: 13px;">Creates a 9:16 Reel/TikTok with piano roll animation, synced audio, and viral-ready caption</p>
+        </div>
+
+        <!-- Right: Static preview of what the video looks like -->
+        <div style="flex: 0 0 200px; max-width: 200px;">
+          <div class="video-preview" id="staticPreview">
+            <div class="video-preview-content">
+              <div class="video-phone-frame">
+                <div class="video-content">
+                  <div class="video-track">
+                    <div class="note-lane" style="top: 15%;"><div class="note-block"></div><div class="note-block"></div></div>
+                    <div class="note-lane" style="top: 30%;"><div class="note-block"></div><div class="note-block"></div><div class="note-block"></div></div>
+                    <div class="note-lane" style="top: 45%;"><div class="note-block"></div><div class="note-block"></div></div>
+                    <div class="note-lane" style="top: 60%;"><div class="note-block"></div><div class="note-block"></div><div class="note-block"></div></div>
+                  </div>
+                  <div class="video-caption-area">
+                    <div class="caption-handle">@stefan12232</div>
+                    <div class="caption-text">Just learned this on Hackstage! 🎹</div>
+                    <div class="caption-hashtags">#Hackstage #MusicCoach #LearnPiano #OdeToJoy #MusicTech #HackstageFestival</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================================
+       AUTO-GENERATED CAPTION (Copy-ready)
+       ======================================================================== -->
+    <section class="section">
+      <div class="section-header">
+        <h2 class="section-title">Auto-Generated Social Caption</h2>
+      </div>
+      <div class="caption-card">
+        <div class="caption-label">Ready to copy & post</div>
+        <div class="caption-content" id="captionText">Just learned this on Hackstage! 🎹 <span class="handle">@stefan12232</span> #Hackstage #MusicCoach #LearnPiano #OdeToJoy #MusicTech #HackstageFestival</div>
+        <button class="btn copy-btn" id="copyBtn">Copy to Clipboard</button>
+      </div>
+      <p class="muted" style="font-size: 13px;">Caption includes artist mention, festival tie-in, and trending music hashtags optimized for TikTok/Reels algorithm</p>
+    </section>
+
+    <!-- ========================================================================
+       FEATURE HIGHLIGHTS
+       ======================================================================== -->
+    <section class="section">
+      <div class="section-header">
+        <h2 class="section-title">Demo Highlights</h2>
+      </div>
+      <div class="feature-grid">
+        <article class="feature-card">
+          <div class="feature-icon epic6">✎</div>
+          <h3 class="feature-title">Epic 6 — Piano Roll Editor</h3>
+          <p class="feature-desc">Canvas-based piano roll with drag-to-edit, velocity-aware note rendering, coach overlay (green=correct, yellow=timing, red=missed), snap-to-grid, keyboard shortcuts.</p>
+        </article>
+        <article class="feature-card">
+          <div class="feature-icon epic10">🎬</div>
+          <h3 class="feature-title">Epic 10 — Jackpot Video Export</h3>
+          <p class="feature-desc">One-tap 9:16 video generation: animated piano roll falling notes, synced audio render, auto-captions with artist handle, festival hashtags, platform-optimized encoding.</p>
+        </article>
+        <article class="feature-card">
+          <div class="feature-icon social">📱</div>
+          <h3 class="feature-title">Social-First Output</h3>
+          <p class="feature-desc">Pre-formatted captions with @mentions, trending hashtags (#Hackstage, #LearnPiano, #MusicTech), festival branding, and character-count optimization for TikTok/Reels/Shorts.</p>
+        </article>
+        <article class="feature-card">
+          <div class="feature-icon epic6">🎵</div>
+          <h3 class="feature-title">Real Audio Playback</h3>
+          <p class="feature-desc">Tone.js-powered synthesis with metronome, tempo control, and practice mode. Coach analyzes live input vs. score in real-time.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- ========================================================================
+       FOOTER
+       ======================================================================== -->
+    <footer class="footer">
+      <p>Hackstage Practice Coach — Built for <a href="#">Selly Demo</a> · <a href="#">Hackstage Festival 2025</a></p>
+      <p style="margin-top: 8px;">Piano roll adapted from Epic 6 prototype · Jackpot concept from Epic 10 roadmap</p>
+    </footer>
+  </div>
+
+  <!-- ========================================================================
+       JACKPOT MODAL
+       ======================================================================== -->
+  <div class="modal-overlay" id="modalOverlay" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 class="modal-title" id="modalTitle">Jackpot Video Generated</h3>
+        <button class="modal-close" id="modalClose" aria-label="Close modal">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <!-- Video preview inside modal -->
+        <div class="video-preview" style="margin-bottom: 20px;">
+          <div class="video-preview-content">
+            <div class="video-phone-frame" id="modalPhoneFrame">
+              <div class="video-content">
+                <div class="video-track" id="modalVideoTrack">
+                  <!-- Notes will be animated in via JS -->
+                </div>
+                <div class="video-caption-area">
+                  <div class="caption-handle">@stefan12232</div>
+                  <div class="caption-text">Just learned this on Hackstage! 🎹</div>
+                  <div class="caption-hashtags">#Hackstage #MusicCoach #LearnPiano #OdeToJoy #MusicTech #HackstageFestival</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="caption-card" style="margin-bottom: 16px;">
+          <div class="caption-label">Caption (auto-copied to clipboard)</div>
+          <div class="caption-content" id="modalCaptionText">Just learned this on Hackstage! 🎹 <span class="handle">@stefan12232</span> #Hackstage #MusicCoach #LearnPiano #OdeToJoy #MusicTech #HackstageFestival</div>
+        </div>
+
+        <p class="muted" style="font-size: 13px; margin-bottom: 16px;">
+          <strong>Video specs:</strong> 1080×1920 (9:16) · 30fps · H.264 · AAC 128kbps · ~15s duration · Piano roll animation + synced audio
+        </p>
+
+        <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; font-size: 13px;">
+          <div style="padding: 12px; background: var(--panel-2); border-radius: 8px; border: 1px solid var(--line);">
+            <div class="muted" style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px;">Format</div>
+            <div style="font-weight: 600;">MP4 (H.264)</div>
+          </div>
+          <div style="padding: 12px; background: var(--panel-2); border-radius: 8px; border: 1px solid var(--line);">
+            <div class="muted" style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px;">Resolution</div>
+            <div style="font-weight: 600;">1080×1920</div>
+          </div>
+          <div style="padding: 12px; background: var(--panel-2); border-radius: 8px; border: 1px solid var(--line);">
+            <div class="muted" style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px;">Duration</div>
+            <div style="font-weight: 600;">~16 seconds</div>
+          </div>
+          <div style="padding: 12px; background: var(--panel-2); border-radius: 8px; border: 1px solid var(--line);">
+            <div class="muted" style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px;">Audio</div>
+            <div style="font-weight: 600;">Stereo 44.1kHz</div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn ghost" id="modalDismiss">Close</button>
+        <button class="btn primary" id="modalDownload">Download Video</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================================
+       JAVASCRIPT — Self-contained Piano Roll + Demo Logic
+       ======================================================================== -->
+  <script>
+    // ========================================================================
+    // NOTE HELPERS (from prototype/notes.ts)
+    // ========================================================================
+    const NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
+    function noteName(pitch) {
+      return NAMES[((pitch % 12) + 12) % 12] + (Math.floor(pitch / 12) - 1);
+    }
+    function isBlackKey(pitch) {
+      return [1, 3, 6, 8, 10].includes(((pitch % 12) + 12) % 12);
+    }
+    function beatsPerBar(ts) {
+      return (ts.numerator * 4) / ts.denominator;
+    }
+    function barBeat(beat, ts) {
+      const perBar = beatsPerBar(ts);
+      const bar = Math.floor(beat / perBar + 1e-6);
+      const inBar = Math.floor(beat - bar * perBar + 1e-6);
+      return `bar ${bar + 1}, beat ${inBar + 1}`;
+    }
+    function pitchRange(pitches) {
+      let lo = pitches.length ? Math.min(...pitches) - 2 : 55;
+      let hi = pitches.length ? Math.max(...pitches) + 2 : 79;
+      while (hi - lo + 1 < 24) {
+        if (lo > 21) lo--;
+        if (hi - lo + 1 < 24 && hi < 108) hi++;
+      }
+      return { lo: Math.max(21, lo), hi: Math.min(108, hi) };
+    }
+
+    // ========================================================================
+    // SONG DATA — Ode to Joy (simplified)
+    // ========================================================================
+    const SONG = {
+      id: 'ode-to-joy',
+      title: 'Ode to Joy',
+      bpm: 90,
+      timeSignature: { numerator: 4, denominator: 4 },
+      notes: [
+        // Melody: E E F G | G F E D | C C D E | E D D (hold)
+        // Repeated
+        { pitch: 64, start: 0,   duration: 1, velocity: 0.8 }, // E4
+        { pitch: 64, start: 1,   duration: 1, velocity: 0.8 }, // E4
+        { pitch: 65, start: 2,   duration: 1, velocity: 0.8 }, // F4
+        { pitch: 67, start: 3,   duration: 1, velocity: 0.8 }, // G4
+        { pitch: 67, start: 4,   duration: 1, velocity: 0.8 }, // G4
+        { pitch: 65, start: 5,   duration: 1, velocity: 0.8 }, // F4
+        { pitch: 64, start: 6,   duration: 1, velocity: 0.8 }, // E4
+        { pitch: 62, start: 7,   duration: 1, velocity: 0.8 }, // D4
+        { pitch: 60, start: 8,   duration: 1, velocity: 0.8 }, // C4
+        { pitch: 60, start: 9,   duration: 1, velocity: 0.8 }, // C4
+        { pitch: 62, start: 10,  duration: 1, velocity: 0.8 }, // D4
+        { pitch: 64, start: 11,  duration: 1, velocity: 0.8 }, // E4
+        { pitch: 64, start: 12,  duration: 1.5, velocity: 0.8 }, // E4 (longer)
+        { pitch: 62, start: 13.5, duration: 0.5, velocity: 0.7 }, // D4
+        // Repeat
+        { pitch: 64, start: 16,  duration: 1, velocity: 0.8 },
+        { pitch: 64, start: 17,  duration: 1, velocity: 0.8 },
+        { pitch: 65, start: 18,  duration: 1, velocity: 0.8 },
+        { pitch: 67, start: 19,  duration: 1, velocity: 0.8 },
+        { pitch: 67, start: 20,  duration: 1, velocity: 0.8 },
+        { pitch: 65, start: 21,  duration: 1, velocity: 0.8 },
+        { pitch: 64, start: 22,  duration: 1, velocity: 0.8 },
+        { pitch: 62, start: 23,  duration: 1, velocity: 0.8 },
+        { pitch: 60, start: 24,  duration: 1, velocity: 0.8 },
+        { pitch: 60, start: 25,  duration: 1, velocity: 0.8 },
+        { pitch: 62, start: 26,  duration: 1, velocity: 0.8 },
+        { pitch: 64, start: 27,  duration: 1, velocity: 0.8 },
+        { pitch: 62, start: 28,  duration: 1.5, velocity: 0.8 },
+        { pitch: 60, start: 29.5, duration: 0.5, velocity: 0.7 },
+        // Final
+        { pitch: 60, start: 32,  duration: 4, velocity: 0.9 }, // C4 hold
+      ]
+    };
+
+    // ========================================================================
+    // SIMPLE PLAYER (mock Tone.js player for demo)
+    // ========================================================================
+    class DemoPlayer {
+      constructor() {
+        this.state = 'stopped';
+        this.currentBeat = 0;
+        this.startTime = 0;
+        this.duration = 0;
+        this.listeners = [];
+        this.bpm = 90;
+        this.song = null;
+        this.animationId = null;
+      }
+
+      load(song) {
+        this.song = song;
+        this.bpm = song.bpm;
+        this.duration = song.notes.reduce((m, n) => Math.max(m, n.start + n.duration), 0);
+        this.currentBeat = 0;
+        this.notifyStateChange();
+      }
+
+      play(beat = 0) {
+        if (this.state === 'playing') return;
+        this.currentBeat = beat;
+        this.startTime = performance.now() - (beat * 60 / this.bpm * 1000);
+        this.state = 'playing';
+        this.notifyStateChange();
+        this.animate();
+      }
+
+      pause() {
+        if (this.state !== 'playing') return;
+        this.currentBeat = this.getCurrentBeat();
+        this.state = 'paused';
+        this.notifyStateChange();
+        cancelAnimationFrame(this.animationId);
+      }
+
+      stop() {
+        this.currentBeat = 0;
+        this.state = 'stopped';
+        this.notifyStateChange();
+        cancelAnimationFrame(this.animationId);
+      }
+
+      getCurrentBeat() {
+        if (this.state !== 'playing') return this.currentBeat;
+        const elapsed = (performance.now() - this.startTime) / 1000;
+        return Math.min(this.currentBeat + elapsed * this.bpm / 60, this.duration);
+      }
+
+      animate() {
+        this.currentBeat = this.getCurrentBeat();
+        if (this.currentBeat >= this.duration) {
+          this.stop();
+          return;
+        }
+        this.animationId = requestAnimationFrame(() => this.animate());
+      }
+
+      onStateChange(fn) {
+        this.listeners.push(fn);
+      }
+
+      notifyStateChange() {
+        this.listeners.forEach(fn => fn(this.state));
+      }
+
+      setTempo(bpm) {
+        this.bpm = bpm;
+      }
+    }
+
+    // ========================================================================
+    // PIANO ROLL RENDERER (adapted from prototype/pianoRoll.ts)
+    // ========================================================================
+    const KEYS_W = 52;
+    const RULER_H = 22;
+    const HEIGHT = 340;
+    const EDGE_PX = 7;
+
+    // CSS Colors (from :root)
+    const C = {
+      bg: '#0d0d12',
+      panel: '#14141c',
+      panel2: '#1c1c28',
+      line: '#2a2a38',
+      text: '#f0f0f4',
+      muted: '#8a8a94',
+      accent: '#f5b942',
+      good: '#4cc38a',
+      bad: '#ef5d5d',
+      warn: '#f0a04b',
+      extra: '#a78bfa',
+    };
+
+    class PianoRollDemo {
+      constructor(containerId) {
+        this.container = document.getElementById(containerId);
+        this.keysCanvas = document.getElementById('keysCanvas');
+        this.scroller = document.getElementById('scroller');
+        this.canvas = document.getElementById('gridCanvas');
+        this.status = document.getElementById('status');
+        this.timeDisplay = document.getElementById('timeDisplay');
+
+        this.player = new DemoPlayer();
+        this.player.load(SONG);
+
+        this.notes = SONG.notes.map(n => ({ ...n }));
+        this.selected = null;
+        this.range = pitchRange(this.notes.map(n => n.pitch));
+        this.pxPerBeat = 48;
+        this.snap = 0.5;
+        this.editable = false; // Read-only demo
+        this.drag = null;
+        this.lastDuration = 1;
+        this.frame = 0;
+
+        this.setupCanvas();
+        this.bindControls();
+        this.draw();
+        this.player.onStateChange(state => this.onPlayerStateChange(state));
+      }
+
+      setupCanvas() {
+        this.resizeCanvases();
+        window.addEventListener('resize', () => this.resizeCanvases());
+        // Scroll handling
+        this.scroller.addEventListener('scroll', () => this.draw());
+      }
+
+      resizeCanvases() {
+        const width = this.xOf(this.totalBeats());
+        [this.keysCanvas, this.canvas].forEach(c => this.sizeCanvas(c, width));
+        this.draw();
+      }
+
+      sizeCanvas(c, width) {
+        const dpr = window.devicePixelRatio || 1;
+        if (c.width !== Math.round(width * dpr) || c.height !== Math.round(HEIGHT * dpr)) {
+          c.width = Math.round(width * dpr);
+          c.height = Math.round(HEIGHT * dpr);
+          c.style.width = `${width}px`;
+          c.style.height = `${HEIGHT}px`;
+        }
+        const ctx = c.getContext('2d');
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        return ctx;
+      }
+
+      rows() { return this.range.hi - this.range.lo + 1; }
+      rowH() { return (HEIGHT - RULER_H) / this.rows(); }
+      xOf(beat) { return beat * this.pxPerBeat; }
+      yOf(pitch) { return RULER_H + (this.range.hi - pitch) * this.rowH(); }
+      beatOf(x) { return x / this.pxPerBeat; }
+      pitchOf(y) { return this.range.hi - Math.floor((y - RULER_H) / this.rowH()); }
+      perBar() { return beatsPerBar(SONG.timeSignature); }
+
+      totalBeats() {
+        let end = this.notes.reduce((m, n) => Math.max(m, n.start + n.duration), 0);
+        const bars = Math.ceil(end / this.perBar() + 1e-6) + 2;
+        return Math.max(bars * this.perBar(), Math.ceil(this.scroller.clientWidth / this.pxPerBeat));
+      }
+
+      draw() {
+        this.drawKeys();
+        const width = this.xOf(this.totalBeats());
+        const ctx = this.sizeCanvas(this.canvas, width);
+
+        // Background
+        ctx.fillStyle = C.panel;
+        ctx.fillRect(0, 0, width, HEIGHT);
+
+        // Pitch rows
+        for (let p = this.range.lo; p <= this.range.hi; p++) {
+          if (isBlackKey(p)) {
+            ctx.fillStyle = C.bg;
+            ctx.fillRect(0, this.yOf(p), width, this.rowH());
+          }
+          if (p % 12 === 0) {
+            ctx.fillStyle = C.line;
+            ctx.fillRect(0, this.yOf(p) + this.rowH() - 1, width, 1);
+          }
+        }
+
+        // Beat and bar lines + ruler
+        ctx.fillStyle = C.panel2;
+        ctx.fillRect(0, 0, width, RULER_H);
+        ctx.font = '11px system-ui, sans-serif';
+        ctx.textBaseline = 'middle';
+        for (let b = 0; b <= this.totalBeats(); b++) {
+          const isBar = Math.abs(b / this.perBar() - Math.round(b / this.perBar())) < 1e-6;
+          ctx.fillStyle = isBar ? C.muted : C.line;
+          ctx.globalAlpha = isBar ? 0.55 : 0.6;
+          ctx.fillRect(Math.round(this.xOf(b)), isBar ? 0 : RULER_H, 1, HEIGHT);
+          ctx.globalAlpha = 1;
+          if (isBar) {
+            ctx.fillStyle = C.muted;
+            ctx.fillText(String(Math.round(b / this.perBar()) + 1), this.xOf(b) + 4, RULER_H / 2);
+          }
+        }
+
+        // Notes
+        this.notes.forEach((note, i) => this.drawNote(ctx, note, C.accent, note === this.selected));
+
+        // Playhead
+        this.drawPlayhead(ctx);
+
+        // Update time display
+        this.updateTimeDisplay();
+      }
+
+      drawKeys() {
+        const ctx = this.sizeCanvas(this.keysCanvas, KEYS_W);
+        ctx.fillStyle = C.panel2;
+        ctx.fillRect(0, 0, KEYS_W, HEIGHT);
+        ctx.font = '10px system-ui, sans-serif';
+        ctx.textBaseline = 'middle';
+        for (let p = this.range.lo; p <= this.range.hi; p++) {
+          const black = isBlackKey(p);
+          ctx.fillStyle = black ? '#2a2a36' : '#d8d8e0';
+          ctx.fillRect(black ? 0 : 0, this.yOf(p) + 0.5, black ? KEYS_W * 0.62 : KEYS_W, this.rowH() - 1);
+          if (p % 12 === 0 || this.rowH() >= 14) {
+            if (!black) {
+              ctx.fillStyle = '#333';
+              ctx.fillText(noteName(p), KEYS_W - 26, this.yOf(p) + this.rowH() / 2);
+            }
+          }
+        }
+      }
+
+      drawNote(ctx, note, fill, isSelected) {
+        const x = this.xOf(note.start) + 1;
+        const y = this.yOf(note.pitch) + 1;
+        const w = Math.max(4, this.xOf(note.duration) - 2);
+        const h = Math.max(3, this.rowH() - 2);
+        const alpha = 0.35 + note.velocity * 0.65;
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = fill;
+        this.roundRect(ctx, x, y, w, h, 3, true);
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = isSelected ? C.text : fill;
+        ctx.lineWidth = isSelected ? 2 : 1;
+        this.roundRect(ctx, x, y, w, h, 3, false);
+        if (w > 26 && h >= 11) {
+          ctx.fillStyle = C.bg;
+          ctx.font = `${Math.min(11, h - 2)}px system-ui, sans-serif`;
+          ctx.textBaseline = 'middle';
+          ctx.fillText(noteName(note.pitch), x + 4, y + h / 2 + 0.5);
+        }
+      }
+
+      roundRect(ctx, x, y, w, h, r, fill) {
+        ctx.beginPath();
+        ctx.roundRect(x, y, w, h, Math.min(r, h / 2));
+        if (fill) ctx.fill(); else ctx.stroke();
+      }
+
+      drawPlayhead(ctx) {
+        if (this.player.state !== 'playing') return;
+        const x = this.xOf(this.player.currentBeat);
+        ctx.fillStyle = C.text;
+        ctx.fillRect(Math.round(x), 0, 2, HEIGHT);
+
+        // Auto-scroll
+        if (x > this.scroller.scrollLeft + this.scroller.clientWidth * 0.8 ||
+            x < this.scroller.scrollLeft) {
+          this.scroller.scrollLeft = Math.max(0, x - this.scroller.clientWidth * 0.2);
+        }
+      }
+
+      updateTimeDisplay() {
+        const current = this.player.getCurrentBeat();
+        const total = this.player.duration;
+        const fmt = (beats) => {
+          const secs = beats * 60 / this.player.bpm;
+          const m = Math.floor(secs / 60);
+          const s = Math.floor(secs % 60).toString().padStart(2, '0');
+          return `${m}:${s}`;
+        };
+        this.timeDisplay.textContent = `${fmt(current)} / ${fmt(total)}`;
+      }
+
+      onPlayerStateChange(state) {
+        if (state === 'playing') {
+          this.frame = requestAnimationFrame(() => this.animate());
+        } else {
+          cancelAnimationFrame(this.frame);
+          this.draw();
+        }
+        this.updatePlayPauseButtons();
+      }
+
+      animate() {
+        this.draw();
+        if (this.player.state === 'playing') {
+          this.frame = requestAnimationFrame(() => this.animate());
+        }
+      }
+
+      bindControls() {
+        document.getElementById('playBtn').addEventListener('click', () => this.player.play());
+        document.getElementById('pauseBtn').addEventListener('click', () => this.player.pause());
+        document.getElementById('restartBtn').addEventListener('click', () => {
+          this.player.stop();
+          this.player.play(0);
+        });
+      }
+
+      updatePlayPauseButtons() {
+        const playing = this.player.state === 'playing';
+        document.getElementById('playBtn').disabled = playing;
+        document.getElementById('pauseBtn').disabled = !playing;
+      }
+    }
+
+    // ========================================================================
+    // JACKPOT MODAL LOGIC
+    // ========================================================================
+    const CAPTION = "Just learned this on Hackstage! 🎹 @stefan12232 #Hackstage #MusicCoach #LearnPiano #OdeToJoy #MusicTech #HackstageFestival";
+
+    function openModal() {
+      const overlay = document.getElementById('modalOverlay');
+      overlay.classList.add('open');
+      document.body.style.overflow = 'hidden';
+      animateModalNotes();
+    }
+
+    function closeModal() {
+      const overlay = document.getElementById('modalOverlay');
+      overlay.classList.remove('open');
+      document.body.style.overflow = '';
+    }
+
+    function animateModalNotes() {
+      const track = document.getElementById('modalVideoTrack');
+      track.innerHTML = '';
+      const noteData = [
+        { top: '15%', delay: 0.1, width: '40px' },
+        { top: '15%', delay: 0.2, width: '50px' },
+        { top: '30%', delay: 0.3, width: '45px' },
+        { top: '30%', delay: 0.4, width: '55px' },
+        { top: '30%', delay: 0.5, width: '35px' },
+        { top: '45%', delay: 0.6, width: '50px' },
+        { top: '45%', delay: 0.7, width: '40px' },
+        { top: '60%', delay: 0.8, width: '55px' },
+        { top: '60%', delay: 0.9, width: '45px' },
+        { top: '60%', delay: 1.0, width: '50px' },
+      ];
+
+      noteData.forEach((d, i) => {
+        const lane = document.createElement('div');
+        lane.className = 'note-lane';
+        lane.style.top = d.top;
+        const block = document.createElement('div');
+        block.className = 'note-block';
+        block.style.width = d.width;
+        block.style.animationDelay = `${d.delay}s`;
+        lane.appendChild(block);
+        track.appendChild(lane);
+      });
+    }
+
+    // Copy caption
+    function copyCaption() {
+      navigator.clipboard.writeText(CAPTION).then(() => {
+        const btn = document.getElementById('copyBtn');
+        const original = btn.textContent;
+        btn.textContent = 'Copied! ✓';
+        btn.style.borderColor = 'var(--good)';
+        setTimeout(() => {
+          btn.textContent = original;
+          btn.style.borderColor = '';
+        }, 2000);
+      });
+    }
+
+    // Modal copy (also copies to clipboard)
+    function modalCopyCaption() {
+      navigator.clipboard.writeText(CAPTION).then(() => {
+        const btn = document.getElementById('modalDownload');
+        const original = btn.textContent;
+        btn.textContent = 'Caption Copied! ✓';
+        setTimeout(() => { btn.textContent = original; }, 2000);
+      });
+    }
+
+    // Initialize everything
+    document.addEventListener('DOMContentLoaded', () => {
+      // Piano Roll
+      new PianoRollDemo('pianoRollContainer');
+
+      // Jackpot Button
+      document.getElementById('jackpotBtn').addEventListener('click', openModal);
+
+      // Modal controls
+      document.getElementById('modalClose').addEventListener('click', closeModal);
+      document.getElementById('modalDismiss').addEventListener('click', closeModal);
+      document.getElementById('modalDownload').addEventListener('click', modalCopyCaption);
+
+      // Close on overlay click
+      document.getElementById('modalOverlay').addEventListener('click', (e) => {
+        if (e.target === e.currentTarget) closeModal();
+      });
+
+      // Close on Escape
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') closeModal();
+      });
+
+      // Copy caption button
+      document.getElementById('copyBtn').addEventListener('click', copyCaption);
+
+      // Set caption text in modal
+      document.getElementById('modalCaptionText').innerHTML = CAPTION.replace(
+        /@stefan12232/, '<span class="handle">@stefan12232</span>'
+      ).replace(
+        /#(\w+)/g, '<span class="hashtag">#$1</span>'
+      );
+    });
+  </script>
+</body>
+</html>
