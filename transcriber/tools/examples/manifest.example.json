@@ -1,0 +1,7 @@
+[
+  {"file": "inbox/20261130-164332-433.wav", "ref": "beat-it.ref", "mode": "hum", "bars": 8, "pickup": 0.5,
+   "singer": "usama", "notes": "one pass"},
+  {"file": "inbox/20261130-164241-034.wav", "ref": "beat-it.ref", "mode": "whistle", "bars": 8, "pickup": 0.5,
+   "from_s": 30, "to_s": 48, "singer": "usama", "provisional": true, "notes": "third of three passes"},
+  {"file": "inbox/20261206-183144-446.wav", "ref": "beat-it.ref", "skip": true, "notes": "near-silent"}
+]

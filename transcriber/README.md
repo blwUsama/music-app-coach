@@ -72,3 +72,18 @@ References are Python-style lists of `("Si4", "eight note")` tuples (solfège or
 letter names). `takes/` is git-ignored: it holds recordings and references.
 When `TRANSCRIBER_KEEP_DIR` is set (`scripts/dev.ps1` sets it to `takes/inbox`),
 the service saves every take it receives there, with the notes it returned.
+
+### Scoring many takes at once
+
+`takes/manifest.json` lists every pass of a melody in the recordings (one file may
+hold several passes; see `tools/examples/manifest.example.json`). `--summary` prints
+one row per pass plus the median and worst take, and `--baseline` adds the delta
+against an earlier `--save`:
+
+```
+.venv/Scripts/python tools/compare_take.py --manifest takes/manifest.json --summary --save takes/scores/v0.json
+.venv/Scripts/python tools/compare_take.py --manifest takes/manifest.json --summary --baseline takes/scores/v0.json
+```
+
+`err%` counts missed + wrong + octave + extra notes per reference note. Near misses
+(1-2 semitones) are a separate column: hum mode gives them half credit.

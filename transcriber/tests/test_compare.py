@@ -89,3 +89,26 @@ class CompareTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SummaryTests(unittest.TestCase):
+    def test_perfect_take_has_no_errors_and_no_bias(self):
+        from compare import error_rate, summarize
+
+        ref = load_reference(REFERENCE)
+        row = summarize(compare(ref, performed(ref)))
+        self.assertEqual(row["right"], len(ref))
+        self.assertEqual(row["errors"], 0)
+        self.assertEqual(error_rate(row), 0)
+        self.assertAlmostEqual(row["onset_bias_ms"], 0, delta=1)
+
+    def test_errors_count_missed_and_extra(self):
+        from compare import summarize
+
+        ref = load_reference(REFERENCE)
+        take = performed(ref)
+        take = take[:3] + take[4:] + [Heard(40, 0.2, 0.1)]  # one missed, one junk note
+        row = summarize(compare(ref, take))
+        self.assertEqual(row["missed"], 1)
+        self.assertEqual(row["extra"], 1)
+        self.assertEqual(row["errors"], 2)

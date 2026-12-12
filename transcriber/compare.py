@@ -335,3 +335,46 @@ def format_report(report: Report, beats_per_bar: float = 4, pickup: float = 0) -
     for bar, cells in bars.items():
         out.append(f"  bar {bar:2d}: " + " | ".join(cells))
     return "\n".join(out)
+
+
+# ---------- one-line summaries, for comparing pipelines across many takes ----------
+
+
+def summarize(report: Report) -> dict:
+    """The numbers one table row needs.
+
+    Onset bias and spread are kept apart: a constant bias can simply be
+    subtracted, a wide spread can't. Both are robust (median, scaled MAD) because
+    a few notes matched to the wrong beat would otherwise swamp them. Note the
+    tempo fit absorbs most of a constant bias on recorded takes; measure absolute
+    bias on synthetic takes with known onsets. `errors` counts everything the
+    transcriber should not have produced; near misses are separate because hum
+    mode gives them half credit and much of it is the singer, not the transcriber.
+    """
+    onsets = report.onset_errors_ms
+    return {
+        "ref": report.total_ref,
+        "right": report.matched,
+        "near": report.near_miss,
+        "octave": report.octave,
+        "wrong": report.wrong,
+        "missed": report.missed,
+        "extra": report.extras,
+        "errors": report.missed + report.wrong + report.octave + report.extras,
+        "onset_bias_ms": round(statistics.median(onsets), 1) if onsets else None,
+        "onset_spread_ms": round(_robust_spread(onsets), 1) if len(onsets) > 1 else None,
+        "bpm": report.bpm,
+    }
+
+
+def error_rate(row: dict) -> float:
+    """Errors per reference note: the figure that ranks takes from best to worst."""
+    return row["errors"] / row["ref"] if row["ref"] else 0.0
+
+
+MAD_TO_STD = 1.4826  # scales the median absolute deviation to a std for normal data
+
+
+def _robust_spread(values: list[float]) -> float:
+    centre = statistics.median(values)
+    return MAD_TO_STD * statistics.median(abs(v - centre) for v in values)
