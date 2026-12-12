@@ -1,0 +1,39 @@
+"""Render the standard synthetic test set into takes/synthetic/ (git-ignored).
+
+  .venv/Scripts/python tools/make_synthetic_set.py
+
+Each seed song in one variant per difficulty the plan names (vibrato, scoops,
+detuning, legato repeats, a low voice, humming), so a failure points at its cause.
+"""
+
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+SONGS = ["ode-to-joy", "twinkle-twinkle", "c-major-scale"]
+VARIANTS = {
+    "plain": [],  # the original plucked tone, as v0 was tuned on
+    "voice": ["--voice"],
+    "vibrato": ["--voice", "--vibrato", "60"],
+    "scoop": ["--voice", "--scoop", "150"],
+    "flat": ["--voice", "--detune", "-35"],
+    "legato": ["--voice", "--legato"],
+    "low": ["--voice", "--transpose", "-17"],
+    "hum": ["--voice", "--hum", "--transpose", "-12", "--vibrato", "30"],
+    "hard": ["--voice", "--legato", "--vibrato", "50", "--scoop", "120", "--detune", "25", "--transpose", "-12"],
+}
+
+
+def main() -> None:
+    out = ROOT / "takes" / "synthetic"
+    out.mkdir(parents=True, exist_ok=True)
+    for song in SONGS:
+        for name, flags in VARIANTS.items():
+            target = out / f"{song}-{name}.wav"
+            subprocess.run([sys.executable, str(ROOT / "tools" / "make_take.py"),
+                            str(ROOT.parent / "songs" / f"{song}.mid"), str(target), *flags], check=True)
+
+
+if __name__ == "__main__":
+    main()
