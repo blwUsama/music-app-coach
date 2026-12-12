@@ -149,6 +149,28 @@ def fold_octave_blips(cents: np.ndarray, dt: float) -> np.ndarray:
     return result
 
 
+# A voice spans about two octaves. Frames more than an octave from the take's
+# centre (median of voiced frames) are far likelier to be a harmonic or
+# subharmonic lock than the singer leaving their range, so they're folded toward it.
+RANGE_PRIOR_CENTS = 1200.0
+
+
+def fold_into_range(cents: np.ndarray) -> np.ndarray:
+    voiced = cents[np.isfinite(cents)]
+    if voiced.size == 0:
+        return cents
+    centre = float(np.median(voiced))
+    result = cents.copy()
+    with np.errstate(invalid="ignore"):
+        while True:
+            high = result - centre > RANGE_PRIOR_CENTS
+            low = centre - result > RANGE_PRIOR_CENTS
+            if not (high.any() or low.any()):
+                return result
+            result[high] -= OCTAVE_CENTS
+            result[low] += OCTAVE_CENTS
+
+
 # ---------- hysteresis quantizer ----------
 
 # Stay on the current note while the smoothed pitch is within this band of its
@@ -297,7 +319,7 @@ class TakeNotes:
 
 def transcribe(track, min_note_ms: float) -> TakeNotes:
     """A tracking.PitchTrack in, notes on the semitone grid out (frame indexes)."""
-    cents = fold_octave_blips(track.cents(), track.dt)
+    cents = fold_into_range(fold_octave_blips(track.cents(), track.dt))
     offset = tuning_offset(cents, track.dt)
     corrected = cents - offset
     mask = voicing_mask(corrected, track.voiced_prob, track.rms_db, track.dt)

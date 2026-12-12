@@ -143,3 +143,9 @@ class OctaveTests(unittest.TestCase):
     def test_short_fifth_is_not_an_octave_error(self):
         cents = curve((52, 0.4), (59, 0.06), (52, 0.4))
         np.testing.assert_array_equal(segment.fold_octave_blips(cents, DT), cents)
+
+    def test_far_out_of_range_stretch_is_folded_toward_the_centre(self):
+        cents = curve((52, 1.0), (55, 0.3), (69, 0.3), (52, 1.0))  # 69 is 17 above the centre
+        folded = segment.fold_into_range(cents)
+        self.assertTrue(np.allclose(folded[130:160], 5700))
+        self.assertTrue(np.allclose(folded[100:130], 5500))
