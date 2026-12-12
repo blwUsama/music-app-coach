@@ -181,7 +181,7 @@ def run_manifest(args, transcriber: Transcriber) -> None:
     refs: dict = {}
     rows: dict[str, dict] = {}
     for entry in entries:
-        heard, source = transcriber.heard(entry.file, entry.mode)
+        heard, source = transcriber.heard(entry.file, args.mode or entry.mode)
         heard = [h for h in heard if entry.from_s <= h.time < entry.to_s]
         report = compare(reference_for(entry, refs), heard)
         rows[entry.id] = {**summarize(report), "mode": entry.mode, "singer": entry.singer,
@@ -239,6 +239,7 @@ def main() -> None:
     batch.add_argument("--summary", action="store_true", help="one row per pass instead of full reports")
     batch.add_argument("--baseline", help="scores saved by an earlier --save, to compare against")
     batch.add_argument("--save", help="write this run's scores here (JSON)")
+    batch.add_argument("--mode", help="transcribe every pass in this mode instead of the manifest's (e.g. auto)")
     batch.add_argument("--only", help="only passes whose singer, mode, file stem or id is this")
     live = pipeline.Settings()
     group = parser.add_argument_group("transcription settings (audio takes only; defaults = the live service)")

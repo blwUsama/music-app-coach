@@ -4,7 +4,7 @@
 
 Every entry it writes is marked provisional. What it guesses, and how:
 - Passes: stretches of sound split by silences longer than PASS_GAP_S.
-- Mode: whistle when the median pitch is above WHISTLE_MIN_HZ; otherwise hum or
+- Mode: whistle or voice by modes.detect (the service's own rule); voice is hum or
   sing from how much energy sits above BRIGHT_HZ (a closed mouth cuts it).
 - Bars: the first 8 bars or the whole reference, whichever the current
   pipeline matches with fewer errors. A pass that matches neither well is
@@ -32,8 +32,6 @@ PASS_GAP_S = 1.2  # silences longer than this separate passes
 MIN_PASS_S = 4.0  # shorter stretches are count-ins, coughs or noise
 PASS_PAD_S = 0.3  # widen each window so the first and last notes aren't clipped
 
-WHISTLE_MIN_HZ = 700.0  # whistling sits around 1-2 kHz; a voice's strongest harmonic rarely does
-WHISTLE_MIN_PEAK_SHARE = 0.3  # a whistle is one sine: its strongest bin holds much of the energy
 BRIGHT_HZ = 1500.0
 HUM_MAX_BRIGHTNESS = 0.04  # share of energy above BRIGHT_HZ; humming sits far below singing
 SKIP_ERROR_RATE = 0.9  # a pass with more errors than this per note is probably another tune
@@ -60,19 +58,18 @@ def passes(audio: np.ndarray) -> list[tuple[float, float]]:
 
 
 def guess_mode(segment: np.ndarray) -> tuple[str, float, float]:
-    """Mode from the loud frames' strongest spectral peak (median Hz) and brightness."""
+    """Whistle or voice as the service would detect it (modes.detect); hum or sing from brightness."""
     import librosa
 
+    import modes
+
+    median_hz, _ = modes.spectral_evidence(segment, SAMPLE_RATE)
     spectrum = np.abs(librosa.stft(segment, n_fft=FRAME, hop_length=HOP)) ** 2
     freqs = librosa.fft_frequencies(sr=SAMPLE_RATE, n_fft=FRAME)
     energy = spectrum.sum(axis=0)
-    loud = energy > np.percentile(energy, 50)
-    peaks = spectrum[:, loud]
-    median_hz = float(np.median(freqs[peaks.argmax(axis=0)]))
-    peak_share = float(np.median(peaks.max(axis=0) / np.maximum(peaks.sum(axis=0), 1e-12)))
-    voiced = spectrum[:, loud]
-    brightness = float(voiced[freqs >= BRIGHT_HZ].sum() / max(voiced.sum(), 1e-12))
-    if median_hz >= WHISTLE_MIN_HZ and peak_share >= WHISTLE_MIN_PEAK_SHARE:
+    loud = spectrum[:, energy > np.percentile(energy, 50)]
+    brightness = float(loud[freqs >= BRIGHT_HZ].sum() / max(loud.sum(), 1e-12))
+    if modes.detect(segment, SAMPLE_RATE) == modes.WHISTLE:
         return "whistle", median_hz, brightness
     return ("hum" if brightness < HUM_MAX_BRIGHTNESS else "sing"), median_hz, brightness
 

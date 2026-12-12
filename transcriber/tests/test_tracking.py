@@ -31,3 +31,24 @@ class PyinTests(unittest.TestCase):
         first = track.times < 0.4
         self.assertTrue(np.isnan(track.f0_hz[first]).all())
         self.assertLess(track.rms_db[first].max(), track.rms_db[~first].max() - 40)
+
+
+class ModeDetectionTests(unittest.TestCase):
+    def test_pure_high_tone_is_whistle(self):
+        import modes
+
+        self.assertEqual(modes.detect(sine(1400, 1.0), tracking.SAMPLE_RATE), modes.WHISTLE)
+
+    def test_low_tone_with_harmonics_is_voice(self):
+        import modes
+
+        voice = sum(sine(150 * k, 1.0, 0.3 / k) for k in range(1, 12))
+        self.assertEqual(modes.detect(voice, tracking.SAMPLE_RATE), modes.VOICE)
+
+    def test_aliases(self):
+        import modes
+
+        self.assertEqual(modes.family("hum"), modes.VOICE)
+        self.assertEqual(modes.family("Whistle"), modes.WHISTLE)
+        with self.assertRaises(ValueError):
+            modes.family("yodel")

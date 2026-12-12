@@ -91,9 +91,9 @@ def _transcribe_pyin(path: str, settings: Settings) -> Result:
     import whistle
 
     family = modes.family(settings.mode)
-    if family == modes.AUTO:
-        family = modes.VOICE
     audio = tracking.load(path)
+    if family == modes.AUTO:
+        family = modes.detect(audio, tracking.SAMPLE_RATE)
     track = tracking.track_pyin(audio, *modes.RANGES_HZ[family])
     onsets = librosa.onset.onset_detect(y=audio, sr=tracking.SAMPLE_RATE, hop_length=tracking.HOP, units="frames")
     notes = whistle.track_to_notes(track.f0_hz, track.voiced_prob, set(onsets.tolist()), track.dt)
