@@ -223,3 +223,20 @@ class RobustnessTests(unittest.TestCase):
         cents[57] = np.nan  # gap-filled frame: the mask says voiced, the curve has no pitch
         found = segment.quantize(cents, np.ones(len(cents), dtype=bool), DT)
         self.assertEqual([s.pitch for s in found], [64])
+
+
+class OnsetTests(unittest.TestCase):
+    def test_late_voicing_moves_back_to_the_loudness_rise(self):
+        db = envelope((-70, 0.2), (-20, 0.5))
+        late = [segment.Segment(23, 70, 48, 0)]  # voicing came 30 ms after the voice did
+        self.assertEqual(segment.onsets_from_loudness(late, db, DT)[0].first, 20)
+
+    def test_never_reaches_into_the_previous_note_or_past_the_lookback(self):
+        db = np.full(100, -20.0)
+        notes = [segment.Segment(0, 40, 48, 0), segment.Segment(45, 100, 50, 0)]
+        moved = segment.onsets_from_loudness(notes, db, DT)
+        self.assertEqual(moved[1].first, 40)
+
+    def test_note_after_a_pitch_change_is_left_alone(self):
+        notes = [segment.Segment(0, 40, 48, 0), segment.Segment(40, 100, 50, 0)]
+        self.assertEqual(segment.onsets_from_loudness(notes, np.full(100, -20.0), DT)[1].first, 40)

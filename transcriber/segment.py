@@ -385,6 +385,34 @@ def _keep_long_pieces(bounds: list[int], min_frames: int) -> list[int]:
     return kept + [bounds[-1]]
 
 
+# ---------- onsets ----------
+
+# pYIN calls a note voiced only once its window holds a few clear periods, so on
+# low notes voicing starts late (synthetic takes with exact onsets: +0 ms at E4,
+# +18 ms an octave lower, +28 ms at C3). The loudness rises on time whatever the
+# register. A note that starts out of silence begins where its loudness came
+# within ATTACK_BELOW_DB of the note's own level, at most ATTACK_LOOKBACK_MS back.
+ATTACK_BELOW_DB = 12.0
+ATTACK_LOOKBACK_MS = 60.0
+
+
+def onsets_from_loudness(segments: list[Segment], rms_db: np.ndarray, dt: float) -> list[Segment]:
+    lookback = frames(ATTACK_LOOKBACK_MS, dt)
+    result: list[Segment] = []
+    for seg in segments:
+        previous_end = result[-1].end if result else 0
+        if seg.first == previous_end and result:
+            result.append(seg)  # starts where another note ends: a pitch change, already placed
+            continue
+        level = float(np.median(rms_db[seg.first:seg.end]))
+        first = seg.first
+        earliest = max(previous_end, seg.first - lookback)
+        while first - 1 >= earliest and rms_db[first - 1] >= level - ATTACK_BELOW_DB:
+            first -= 1
+        result.append(Segment(first, seg.end, seg.pitch, seg.cents_off))
+    return result
+
+
 # ---------- confidence ----------
 
 # pYIN's voicing probability on clearly sung frames sits around 0.4-0.6, so
@@ -427,5 +455,6 @@ def transcribe(track, min_note_ms: float) -> TakeNotes:
     min_frames = frames(min_note_ms, track.dt)
     segments = _merge_same_pitch(absorb_short(segments, min_frames))
     segments = split_at_dips(segments, corrected, track.rms_db, track.dt, min_frames)
+    segments = onsets_from_loudness(segments, track.rms_db, track.dt)
     sure = [confidence(corrected[s.first:s.end], track.voiced_prob[s.first:s.end]) for s in segments]
     return TakeNotes(segments, offset, sure)
