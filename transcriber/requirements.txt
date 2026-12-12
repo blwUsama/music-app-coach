@@ -1,6 +1,7 @@
-# Python 3.11. Install: python -m venv .venv && .venv/Scripts/pip install -r requirements.txt
+# Python 3.11. Install: python -m venv .venv && .venv/bin/pip install -r requirements.txt
 basic-pitch==0.4.0
-tensorflow==2.15.0
+tensorflow-macos==2.20.0
+tensorflow-metal==1.1.0
 numpy==1.26.4
 soundfile==0.14.0
 fastapi==0.165.0

@@ -1,0 +1,716 @@
+/* Mobile-first responsive styles for Hackstage Practice Coach */
+/* Target: iPhone SE 2016 (375×667), A9 chip - 30fps target */
+
+:root {
+  /* Safe area insets for notched devices and home indicator */
+  --safe-top: env(safe-area-inset-top, 0);
+  --safe-right: env(safe-area-inset-right, 0);
+  --safe-bottom: env(safe-area-inset-bottom, 0);
+  --safe-left: env(safe-area-inset-left, 0);
+
+  /* Touch target minimum (Apple HIG: 44×44pt = 44×44px at 1x, 88×88px at 2x) */
+  --touch-target: 44px;
+
+  /* Base font size 16px prevents zoom on focus in iOS Safari */
+  --mobile-font-base: 16px;
+
+  /* Tab bar height */
+  --tab-bar-height: 56px;
+}
+
+/* ==========================================================================
+   VIEWPORT & BASE RESET
+   ========================================================================== */
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent; /* Remove tap highlight */
+}
+
+html {
+  font-size: var(--mobile-font-base);
+  -webkit-text-size-adjust: 100%; /* Prevent iOS text scaling */
+  touch-action: manipulation; /* Disable double-tap zoom */
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  min-height: 100dvh; /* Dynamic viewport height for mobile browsers */
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  /* Safe area padding */
+  padding-top: var(--safe-top);
+  padding-right: var(--safe-right);
+  padding-bottom: calc(var(--safe-bottom) + var(--tab-bar-height));
+  padding-left: var(--safe-left);
+}
+
+/* ==========================================================================
+   TOUCH TARGETS - All interactive elements ≥ 44×44px
+   ========================================================================== */
+
+button,
+select,
+input[type="button"],
+input[type="submit"],
+input[type="reset"],
+input[type="checkbox"],
+input[type="radio"],
+[role="button"],
+[role="tab"],
+a {
+  min-height: var(--touch-target);
+  min-width: var(--touch-target);
+  touch-action: manipulation;
+}
+
+/* Buttons - ensure proper touch targets */
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 16px;
+  font-size: 16px;
+  line-height: 1.2;
+  border-radius: 10px;
+}
+
+/* Form controls */
+select,
+input[type="text"],
+input[type="number"],
+input[type="email"],
+input[type="password"],
+input[type="search"],
+textarea {
+  min-height: var(--touch-target);
+  font-size: 16px; /* Prevents zoom on focus in iOS */
+  padding: 10px 12px;
+  border-radius: 10px;
+}
+
+/* Checkbox and radio - larger hit areas */
+input[type="checkbox"],
+input[type="radio"] {
+  width: 22px;
+  height: 22px;
+  accent-color: var(--accent);
+}
+
+/* Range slider - touch friendly */
+input[type="range"] {
+  min-height: 44px;
+  touch-action: none;
+}
+
+/* ==========================================================================
+   TAB BAR - Fixed bottom, thumb-reachable (4 tabs)
+   ========================================================================== */
+
+.mobile-tab-bar {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: var(--tab-bar-height);
+  display: flex;
+  justify-content: space-around;
+  align-items: center;
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+  z-index: 1000;
+  padding-bottom: var(--safe-bottom);
+  padding-left: var(--safe-left);
+  padding-right: var(--safe-right);
+}
+
+.mobile-tab-bar button {
+  flex: 1;
+  height: 100%;
+  min-height: var(--touch-target);
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 6px 4px;
+  border-radius: 0;
+  touch-action: manipulation;
+}
+
+.mobile-tab-bar button[aria-selected="true"] {
+  color: var(--accent);
+}
+
+.mobile-tab-bar button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* Tab icons - using text for now, can be replaced with SVGs */
+.mobile-tab-bar .tab-icon {
+  font-size: 20px;
+  line-height: 1;
+}
+
+.mobile-tab-bar .tab-label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+/* ==========================================================================
+   TOOLBAR / HEADER - Fixed top for mobile
+   ========================================================================== */
+
+.mobile-toolbar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+  z-index: 900;
+  height: 48px;
+  padding-top: var(--safe-top);
+  padding-left: var(--safe-left);
+  padding-right: var(--safe-right);
+}
+
+.mobile-toolbar h1 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mobile-toolbar .toolbar-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.mobile-toolbar button {
+  padding: 8px 12px;
+  min-width: 44px;
+}
+
+/* ==========================================================================
+   MAIN CONTENT AREA - Account for fixed bars
+   ========================================================================== */
+
+.mobile-main {
+  padding-top: calc(48px + var(--safe-top));
+  padding-bottom: calc(var(--tab-bar-height) + var(--safe-bottom) + 16px);
+  padding-left: var(--safe-left);
+  padding-right: var(--safe-right);
+}
+
+/* ==========================================================================
+   PIANO ROLL - Horizontal scroll + pinch zoom (touch)
+   ========================================================================== */
+
+.pr-frame {
+  /* Prevent the frame from stretching the page */
+  min-width: 0;
+}
+
+.pr-scroll {
+  /* Touch-friendly horizontal scrolling */
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  touch-action: pan-x pan-y;
+  /* Scrollbar styling for webkit */
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+
+.pr-scroll::-webkit-scrollbar {
+  height: 6px;
+}
+
+.pr-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.pr-scroll::-webkit-scrollbar-thumb {
+  background: var(--line);
+  border-radius: 3px;
+}
+
+/* Canvas - touch action for editing mode */
+.pr-grid {
+  touch-action: pan-x pan-y;
+}
+
+.pr-grid.editable {
+  /* Allow pinch-zoom when editing, but we handle zoom via buttons on mobile */
+  touch-action: none;
+}
+
+/* Reduce canvas complexity for A9 chip (30fps target) */
+@media (max-width: 375px) {
+  .pr-grid {
+    /* Reduce device pixel ratio rendering on low-end devices */
+    /* This is handled in JS by limiting dpr */
+  }
+}
+
+/* ==========================================================================
+   PANELS & CARDS - Full width on mobile, proper touch targets
+   ========================================================================== */
+
+.proto-panel {
+  padding: 16px;
+  gap: 14px;
+  border-radius: 12px;
+}
+
+.proto-row {
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.proto-row .spacer {
+  display: none; /* Hide spacers on mobile to save space */
+}
+
+.control {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.control label span {
+  font-size: 14px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.control select,
+.control input[type="number"],
+.control input[type="text"],
+.control input.title {
+  flex: 1;
+  min-width: 120px;
+  font-size: 16px;
+}
+
+/* File button - larger touch target */
+.file-button {
+  width: 100%;
+}
+
+.file-button span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 48px;
+  padding: 12px 16px;
+  font-size: 16px;
+}
+
+/* ==========================================================================
+   PRACTICE & HUM PANELS - Touch-friendly recording
+   ========================================================================== */
+
+.record.primary {
+  width: 100%;
+  min-height: 56px;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.meter {
+  height: 10px;
+  border-radius: 5px;
+  flex: 1;
+  min-width: 80px;
+}
+
+.meter div {
+  height: 100%;
+  border-radius: 5px;
+  transition: width 60ms linear;
+}
+
+.countdown {
+  min-width: 70px;
+  font-size: 24px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.timer {
+  min-width: 60px;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* ==========================================================================
+   RESULTS & COACH FEEDBACK - Mobile optimized
+   ========================================================================== */
+
+.results {
+  gap: 16px;
+  padding-top: 16px;
+}
+
+.result-head {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.score {
+  width: 80px;
+  height: 80px;
+  border-width: 4px;
+  align-self: center;
+}
+
+.score strong {
+  font-size: 28px;
+}
+
+.chips {
+  gap: 8px;
+}
+
+.chip {
+  font-size: 13px;
+  padding: 6px 12px;
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+}
+
+.tips {
+  padding-left: 16px;
+  gap: 6px;
+}
+
+.tips li {
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+/* ==========================================================================
+   MODALS - Full-screen on mobile, swipe to dismiss
+   ========================================================================== */
+
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.8);
+  backdrop-filter: blur(4px);
+  z-index: 2000;
+  display: flex;
+  align-items: flex-end;
+  animation: fadeIn 0.2s ease-out;
+}
+
+.modal-overlay.closing {
+  animation: fadeOut 0.2s ease-in forwards;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes fadeOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+.modal-content {
+  width: 100%;
+  max-height: 85vh;
+  max-height: 85dvh;
+  background: var(--panel);
+  border-radius: 16px 16px 0 0;
+  box-shadow: 0 -4px 24px rgba(0, 0, 0, 0.4);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  /* Swipe to dismiss */
+  touch-action: pan-y;
+  transform: translateY(0);
+  transition: transform 0.25s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+}
+
+.modal-content.dragging {
+  transition: none;
+}
+
+.modal-content.closing {
+  transform: translateY(100%);
+}
+
+.modal-handle {
+  width: 36px;
+  height: 5px;
+  background: var(--line);
+  border-radius: 3px;
+  margin: 12px auto 8px;
+  touch-action: none;
+}
+
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+  flex-shrink: 0;
+}
+
+.modal-header h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.modal-close {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  color: var(--muted);
+}
+
+.modal-close:active {
+  background: var(--panel-2);
+}
+
+.modal-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* ==========================================================================
+   SAVE AS FORM - Mobile optimized
+   ========================================================================== */
+
+.save-as-form {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  padding-top: 8px;
+}
+
+.save-as-form .control {
+  width: 100%;
+}
+
+.save-as-form input[type="text"] {
+  width: 100%;
+}
+
+.save-as-form .proto-group {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+}
+
+.save-as-form .proto-group button {
+  flex: 1;
+}
+
+/* ==========================================================================
+   SONG LIST - Horizontal scroll on mobile
+   ========================================================================== */
+
+.song-list ul {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 8px;
+  scrollbar-width: thin;
+  -webkit-overflow-scrolling: touch;
+}
+
+.song-list li {
+  flex: 0 0 auto;
+}
+
+.song-list button {
+  white-space: nowrap;
+  padding: 10px 16px;
+  min-height: 44px;
+  border-radius: 22px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  font-size: 14px;
+}
+
+.song-list button.selected {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+}
+
+/* ==========================================================================
+   TRANSPORT BAR - Touch optimized
+   ========================================================================== */
+
+.transport-bar {
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px;
+}
+
+.transport-bar .play {
+  min-width: 100%;
+  min-height: 52px;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.transport-bar .control {
+  flex: 1 1 auto;
+  min-width: 140px;
+}
+
+.control output {
+  min-width: 100px;
+  font-size: 15px;
+}
+
+/* ==========================================================================
+   EDIT PANEL - Touch optimized buttons
+   ========================================================================== */
+
+.edit-panel .proto-row {
+  gap: 10px;
+}
+
+.edit-panel .proto-group {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.edit-panel .proto-group button {
+  flex: 1;
+  min-width: 80px;
+  padding: 12px 8px;
+  font-size: 14px;
+}
+
+.edit-panel .snap {
+  flex: 1;
+  min-width: 120px;
+}
+
+/* ==========================================================================
+   PERFORMANCE - Reduce complexity for A9 chip
+   ========================================================================== */
+
+/* Disable hover effects on touch devices */
+@media (hover: none) and (pointer: coarse) {
+  button:hover,
+  .song-list button:hover,
+  .proto-tabs button:hover,
+  button.primary:hover:not(:disabled) {
+    /* No hover state on touch */
+  }
+
+  /* Disable transitions that can cause jank */
+  * {
+    transition-duration: 0.1s !important;
+    animation-duration: 0.1s !important;
+  }
+}
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ==========================================================================
+   LANDSCAPE ORIENTATION - Adjust for limited height
+   ========================================================================== */
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .mobile-tab-bar {
+    height: 48px;
+  }
+
+  .mobile-toolbar {
+    height: 40px;
+  }
+
+  .mobile-main {
+    padding-top: calc(40px + var(--safe-top));
+    padding-bottom: calc(48px + var(--safe-bottom) + 8px);
+  }
+
+  .proto-panel {
+    padding: 12px;
+    gap: 10px;
+  }
+
+  .pr-grid {
+    height: 280px; /* Reduced height in landscape */
+  }
+}
+
+/* ==========================================================================
+   HIGH DPR OPTIMIZATION - Limit canvas DPR on low-end devices
+   ========================================================================== */
+
+/* This class is applied via JS when devicePixelRatio > 2 on mobile */
+.low-perf-canvas .pr-grid {
+  /* Canvas rendering will use lower DPR in JS */
+}
+
+/* ==========================================================================
+   PRINT STYLES
+   ========================================================================== */
+
+@media print {
+  .mobile-tab-bar,
+  .mobile-toolbar,
+  .modal-overlay {
+    display: none !important;
+  }
+
+  body {
+    padding: 0 !important;
+  }
+
+  .mobile-main {
+    padding: 0 !important;
+  }
+}
