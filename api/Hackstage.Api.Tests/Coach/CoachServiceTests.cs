@@ -1,0 +1,118 @@
+using Hackstage.Api.Coach;
+using static Hackstage.Api.Tests.Coach.CoachTestData;
+
+namespace Hackstage.Api.Tests.Coach;
+
+public class CoachServiceTests
+{
+    [Fact]
+    public void Clean_take_gets_praise()
+    {
+        var song = CMajor(2);
+        var result = CoachService.Analyze(song, PerfectTake(song, start: 1.5), startSeconds: 1.5);
+
+        Assert.Equal(100, result.Summary.Score);
+        Assert.Equal(["Clean take! Try it 10 % faster."], result.Tips);
+        Assert.Equal(song.Notes.Count, result.Played.Count);
+    }
+
+    [Fact]
+    public void Silence_asks_to_check_the_microphone()
+    {
+        var result = CoachService.Analyze(CMajor(1), []);
+
+        Assert.Contains("microphone", Assert.Single(result.Tips));
+    }
+
+    [Fact]
+    public void Points_at_the_bar_with_the_most_mistakes()
+    {
+        var song = CMajor(3);
+        var played = PerfectTake(song, tweak: (i, p) => i is 8 or 10 ? p with { Pitch = p.Pitch + 1 } : p);
+
+        var result = CoachService.Analyze(song, played);
+
+        Assert.StartsWith("Bar 3 has 2 wrong or missed notes", result.Tips[0]);
+    }
+
+    [Fact]
+    public void Names_a_few_scattered_mistakes()
+    {
+        var song = CMajor(3);
+        var played = PerfectTake(song, tweak: (i, p) => i switch
+        {
+            1 => p with { Pitch = p.Pitch + 1 },
+            6 => null,
+            _ => p,
+        });
+
+        var tips = CoachService.Analyze(song, played).Tips;
+
+        Assert.Equal("Watch bar 1 (wrong note) and bar 2 (missed note).", tips[0]);
+    }
+
+    [Fact]
+    public void Notices_a_late_player()
+    {
+        var song = CMajor(2);
+        var played = PerfectTake(song, tweak: (_, p) => p with { Time = p.Time + 0.12 });
+
+        var result = CoachService.Analyze(song, played);
+
+        Assert.Contains(result.Tips, t => t.Contains("late"));
+    }
+
+    [Fact]
+    public void A_single_pause_is_a_pause_not_a_slowdown_or_lateness()
+    {
+        var song = CMajor(6);
+        var played = PerfectTake(song, tweak: (i, p) => i >= 12 ? p with { Time = p.Time + 0.6 } : p);
+
+        var tips = CoachService.Analyze(song, played).Tips;
+
+        Assert.Equal(["You hesitated going into bar 4. Practise that change slowly."], tips);
+    }
+
+    [Fact]
+    public void Steady_rushing_is_reported_as_speeding_up()
+    {
+        var song = CMajor(6);
+        var played = new List<PlayedNote>();
+        double t = 0, beat = 0.5;
+        foreach (var note in song.Notes)
+        {
+            played.Add(new PlayedNote(note.Pitch, t, beat * 0.9, 0.8));
+            t += beat;
+            beat *= 0.985;
+        }
+
+        var tips = CoachService.Analyze(song, played, mode: CoachMode.Jam).Tips;
+
+        Assert.Contains(tips, t => t.StartsWith("You speed up around bar"));
+    }
+
+    [Fact]
+    public void Rate_slows_the_expected_timing()
+    {
+        var song = CMajor(1);
+        // Played at 50 %: every gap doubled.
+        var played = PerfectTake(song).Select(p => p with { Time = p.Time * 2 }).ToList();
+
+        Assert.True(CoachService.Analyze(song, played).Summary.Counts.Late > 0);
+        Assert.Equal(0, CoachService.Analyze(song, played, rate: 0.5).Summary.Counts.Late);
+    }
+
+    [Fact]
+    public void Never_more_than_three_tips()
+    {
+        var song = CMajor(4);
+        var played = PerfectTake(song, tweak: (i, p) => p with
+        {
+            Pitch = i % 3 == 0 ? p.Pitch + 12 : p.Pitch,
+            Time = p.Time + 0.15 + 0.02 * i,
+            Duration = 0.05,
+        });
+
+        Assert.Equal(3, CoachService.Analyze(song, played).Tips.Count);
+    }
+}

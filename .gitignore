@@ -1,0 +1,28 @@
+# .NET
+bin/
+obj/
+*.user
+.vs/
+
+# Node
+node_modules/
+dist/
+*.local
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Editors / OS
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
+
+# Runtime data
+api/Hackstage.Api/data/
+# Recorded takes and reference melodies for tuning (voices, copyrighted tunes)
+transcriber/takes/
+*.log

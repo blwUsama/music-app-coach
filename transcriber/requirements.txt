@@ -1,0 +1,10 @@
+# Python 3.11. Install: python -m venv .venv && .venv/Scripts/pip install -r requirements.txt
+basic-pitch==0.4.0
+tensorflow==2.15.0
+numpy==1.26.4
+soundfile==0.14.0
+fastapi==0.165.0
+uvicorn[standard]==0.55.0
+python-multipart==0.0.34
+librosa==0.11.0
+scipy==1.17.1
