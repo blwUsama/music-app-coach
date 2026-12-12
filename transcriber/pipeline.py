@@ -1,9 +1,15 @@
 """Audio file in, single-voice melody out. Shared by app.py and tools/compare_take.py.
 
+Two engines, chosen by Settings.engine so the old one stays one flag away:
+
+basic-pitch (v0):
 1. Basic Pitch, cleaned up (cleanup.py). Notes under 120 ms are dropped: humming
    wobbles, and Basic Pitch turns every wobble into a short extra note.
 2. Stretches where Basic Pitch heard whistle-high notes are re-done with pYIN
    (whistle.py), which hears whistling far better.
+
+pyin: pYIN pitch track over the mode's range (tracking.py, modes.py), turned
+into notes by the segmenter.
 
 Tuned on recorded takes of a known melody; see README "Tuning against a known melody".
 """
@@ -11,6 +17,10 @@ Tuned on recorded takes of a known melody; see README "Tuning against a known me
 from dataclasses import dataclass
 
 from cleanup import Note, clean, from_basic_pitch
+
+BASIC_PITCH = "basic-pitch"
+PYIN = "pyin"
+ENGINES = (BASIC_PITCH, PYIN)
 
 
 @dataclass(frozen=True)
@@ -21,15 +31,20 @@ class Settings:
     min_frequency_hz: float | None = 60  # below any voice or instrument we expect; drops rumble
     max_frequency_hz: float | None = None
     whistle_pyin: bool = True
+    engine: str = BASIC_PITCH
+    mode: str = "auto"  # hum, sing, whistle or auto (pyin engine only)
 
 
 @dataclass
 class Result:
     notes: list[Note]
     whistle_regions: list[tuple[float, float]]
+    engine_note: str = ""
 
     @property
     def method(self) -> str:
+        if self.engine_note:
+            return self.engine_note
         if not self.whistle_regions:
             return "basic-pitch"
         spans = ", ".join(f"{a:.1f}-{b:.1f} s" for a, b in self.whistle_regions)
@@ -37,6 +52,10 @@ class Result:
 
 
 def transcribe(path: str, model, duration_s: float, settings: Settings = Settings(), monophonic: bool = True) -> Result:
+    if settings.engine == PYIN:
+        return _transcribe_pyin(path, settings)
+    if settings.engine != BASIC_PITCH:
+        raise ValueError(f"Unknown engine {settings.engine!r}; use one of {ENGINES}")
     from basic_pitch.inference import predict
 
     _, _, events = predict(
@@ -62,3 +81,21 @@ def transcribe(path: str, model, duration_s: float, settings: Settings = Setting
     audio, sr = librosa.load(path, sr=22050, mono=True)
     replacements = [n for a, b in regions for n in whistle.transcribe_region(audio, sr, a, b)]
     return Result(whistle.replace_regions(notes, regions, replacements), regions)
+
+
+def _transcribe_pyin(path: str, settings: Settings) -> Result:
+    import librosa
+
+    import modes
+    import tracking
+    import whistle
+
+    family = modes.family(settings.mode)
+    if family == modes.AUTO:
+        family = modes.VOICE
+    audio = tracking.load(path)
+    track = tracking.track_pyin(audio, *modes.RANGES_HZ[family])
+    onsets = librosa.onset.onset_detect(y=audio, sr=tracking.SAMPLE_RATE, hop_length=tracking.HOP, units="frames")
+    notes = whistle.track_to_notes(track.f0_hz, track.voiced_prob, set(onsets.tolist()), track.dt)
+    notes = [n for n in notes if n.duration >= settings.min_note_ms / 1000]
+    return Result(notes, [], f"pyin ({family} range) + hold segmenter")

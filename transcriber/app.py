@@ -32,6 +32,10 @@ SUPPORTED = {".wav", ".mp3", ".ogg", ".flac"}
 # tools/compare_take.py. Off unless set (scripts/dev.ps1 sets it to takes/inbox).
 KEEP_DIR = os.environ.get("TRANSCRIBER_KEEP_DIR")
 
+# Which pipeline answers requests that don't name one (pipeline.ENGINES). The old
+# engine stays the default until the new one beats it on the scored takes.
+DEFAULT_ENGINE = os.environ.get("TRANSCRIBER_ENGINE", pipeline.BASIC_PITCH)
+
 _model = None
 
 
@@ -70,7 +74,7 @@ app = FastAPI(title="Hackstage transcriber", lifespan=lifespan)
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "model": _model is not None}
+    return {"status": "ok", "model": _model is not None, "defaultEngine": DEFAULT_ENGINE}
 
 
 @app.post("/transcribe")
@@ -78,7 +82,15 @@ async def transcribe(
     file: UploadFile,
     monophonic: bool = Form(True),
     min_note_ms: float = Form(pipeline.Settings.min_note_ms),
+    engine: str = Form(DEFAULT_ENGINE),
+    mode: str = Form("auto"),
 ):
+    if engine not in pipeline.ENGINES:
+        raise HTTPException(400, f"Unknown engine '{engine}'. Use one of: {', '.join(pipeline.ENGINES)}.")
+    import modes
+
+    if mode.lower() not in modes.ALIASES:
+        raise HTTPException(400, f"Unknown mode '{mode}'. Use one of: {', '.join(sorted(modes.ALIASES))}.")
     suffix = Path(file.filename or "").suffix.lower()
     if suffix not in SUPPORTED:
         raise HTTPException(400, f"Unsupported audio type '{suffix or '?'}'. Send WAV, MP3, OGG or FLAC "
@@ -101,7 +113,7 @@ async def transcribe(
             raise HTTPException(400, f"Recordings must be at most {MAX_SECONDS} seconds.")
 
         started = time.perf_counter()
-        settings = pipeline.Settings(min_note_ms=min_note_ms)
+        settings = pipeline.Settings(min_note_ms=min_note_ms, engine=engine, mode=mode)
         transcription = pipeline.transcribe(str(path), _model, duration, settings, monophonic=monophonic)
         log.warning("Transcribed %.1f s of audio in %.1f s (%s)",
                     duration, time.perf_counter() - started, transcription.method)

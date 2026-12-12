@@ -17,6 +17,7 @@ tools/examples/manifest.example.json). Paths are relative to the manifest's fold
 """
 
 import argparse
+import dataclasses
 import json
 import os
 import statistics
@@ -90,15 +91,20 @@ class Transcriber:
         if path.suffix.lower() == ".json":
             played = json.loads(path.read_text(encoding="utf-8"))["played"]
             return [Heard(p["pitch"], p["time"], p["duration"]) for p in played], "notes saved by the transcriber"
-        if self.model is None:
+        settings = self.settings
+        if mode != "auto":
+            settings = dataclasses.replace(settings, mode=mode)
+        if self.model is None and settings.engine == pipeline.BASIC_PITCH:
             from basic_pitch import ICASSP_2022_MODEL_PATH
             from basic_pitch.inference import Model
 
             self.model = Model(ICASSP_2022_MODEL_PATH)
         import soundfile
 
-        result = pipeline.transcribe(str(path), self.model, soundfile.info(str(path)).duration, self.settings)
-        s = self.settings
+        result = pipeline.transcribe(str(path), self.model, soundfile.info(str(path)).duration, settings)
+        s = settings
+        if s.engine != pipeline.BASIC_PITCH:
+            return [Heard(n.pitch, n.start, n.duration) for n in result.notes], result.method
         source = (f"onset {s.onset_threshold}, frame {s.frame_threshold}, min note {s.min_note_ms:.0f} ms, "
                   f"from {s.min_frequency_hz or 0:.0f} Hz; {result.method}")
         return [Heard(n.pitch, n.start, n.duration) for n in result.notes], source
@@ -164,7 +170,8 @@ def _print_totals(label: str, rows: dict[str, dict]) -> None:
 def settings_from(args) -> pipeline.Settings:
     return pipeline.Settings(
         min_note_ms=args.min_note_ms, onset_threshold=args.onset, frame_threshold=args.frame,
-        min_frequency_hz=args.fmin or None, max_frequency_hz=args.fmax or None, whistle_pyin=not args.no_whistle)
+        min_frequency_hz=args.fmin or None, max_frequency_hz=args.fmax or None, whistle_pyin=not args.no_whistle,
+        engine=args.engine)
 
 
 def run_manifest(args, transcriber: Transcriber) -> None:
@@ -235,6 +242,7 @@ def main() -> None:
     batch.add_argument("--only", help="only passes whose singer, mode, file stem or id is this")
     live = pipeline.Settings()
     group = parser.add_argument_group("transcription settings (audio takes only; defaults = the live service)")
+    group.add_argument("--engine", choices=pipeline.ENGINES, default=live.engine)
     group.add_argument("--min-note-ms", type=float, default=live.min_note_ms)
     group.add_argument("--onset", type=float, default=live.onset_threshold, help="Basic Pitch onset threshold")
     group.add_argument("--frame", type=float, default=live.frame_threshold, help="Basic Pitch frame threshold")

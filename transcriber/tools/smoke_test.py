@@ -1,10 +1,11 @@
 """Offline check: render a seed song, transcribe it, compare pitches.
 
   .venv/Scripts/python tools/smoke_test.py [song.mid]
-Needs the service running on http://127.0.0.1:5090.
+Needs the service running on http://127.0.0.1:5090 (or set TRANSCRIBER_URL).
 """
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -25,7 +26,7 @@ with tempfile.TemporaryDirectory() as folder:
     boundary = uuid.uuid4().hex
     body = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"take.wav\"\r\n"
             "Content-Type: audio/wav\r\n\r\n").encode() + wav.read_bytes() + f"\r\n--{boundary}--\r\n".encode()
-    request = urllib.request.Request("http://127.0.0.1:5090/transcribe", body,
+    request = urllib.request.Request(os.environ.get("TRANSCRIBER_URL", "http://127.0.0.1:5090") + "/transcribe", body,
                                      {"Content-Type": f"multipart/form-data; boundary={boundary}"})
     started = time.perf_counter()
     result = json.load(urllib.request.urlopen(request))
