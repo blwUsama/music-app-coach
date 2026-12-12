@@ -198,3 +198,15 @@ class DipSplitTests(unittest.TestCase):
         cents = curve((64, 0.6))
         db = envelope((-20, 0.53), (-30, 0.03), (-20, 0.04))
         self.assertEqual(len(self.split(cents, db)), 1)
+
+
+class RobustnessTests(unittest.TestCase):
+    def test_piece_without_any_pitch_is_skipped_not_a_crash(self):
+        cents = np.array([np.nan] * 5)
+        self.assertIsNone(segment._segment(cents, 0, 5, 0, DT))
+
+    def test_gap_filled_dropout_at_a_note_change_does_not_crash(self):
+        cents = curve((64, 0.3), (None, 0.03), (64, 0.01), (67, 0.3))
+        mask = np.ones(len(cents), dtype=bool)  # as if gap fill had bridged the dropout
+        found = segment.quantize(cents, mask, DT)
+        self.assertEqual([s.pitch for s in found], [64, 67])

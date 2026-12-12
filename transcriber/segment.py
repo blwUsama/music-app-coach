@@ -207,8 +207,9 @@ def quantize(cents: np.ndarray, mask: np.ndarray, dt: float) -> list[Segment]:
         cuts = _switch_points(raw, decision, dt)
         bounds = [0] + cuts + [end - start]
         for a, b in zip(bounds[:-1], bounds[1:]):
-            if b > a:
-                segments.append(_segment(raw, a, b, start, dt))
+            piece = _segment(raw, a, b, start, dt) if b > a else None
+            if piece is not None:
+                segments.append(piece)
     return _merge_same_pitch(segments)
 
 
@@ -251,7 +252,10 @@ def _place_cut(raw: np.ndarray, detected: int, old: int, new: int, last_cut: int
     return cut
 
 
-def _segment(raw: np.ndarray, a: int, b: int, offset: int, dt: float) -> Segment:
+def _segment(raw: np.ndarray, a: int, b: int, offset: int, dt: float) -> Segment | None:
+    """None when the piece holds no pitch at all (only gap-filled frames)."""
+    if not np.isfinite(raw[a:b]).any():
+        return None
     values = raw[a:b]
     if b - a >= SCOOP_SKIP_MIN_FRAMES:
         values = values[int(SCOOP_SKIP_SHARE * (b - a)):]
@@ -357,7 +361,8 @@ def split_at_dips(segments: list[Segment], cents: np.ndarray, rms_db: np.ndarray
         if len(bounds) == 2:
             result.append(seg)
             continue
-        result += [_segment(cents, a, b, 0, dt) for a, b in zip(bounds[:-1], bounds[1:])]
+        pieces = [_segment(cents, a, b, 0, dt) for a, b in zip(bounds[:-1], bounds[1:])]
+        result += [piece for piece in pieces if piece is not None]
     return result
 
 
