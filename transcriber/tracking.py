@@ -65,3 +65,38 @@ def _fit(values: np.ndarray, frames: int, fill: float) -> np.ndarray:
     if len(values) >= frames:
         return values[:frames]
     return np.concatenate([values, np.full(frames - len(values), fill)])
+
+
+# ---------- CREPE (pretrained neural net, torchcrepe) ----------
+
+# CREPE always reports a pitch; its periodicity (0..1) says how sure it is that
+# something periodic is there. Below this (after a short median), the frame is
+# called unvoiced, mirroring what pYIN decides on its own.
+CREPE_VOICED_PERIODICITY = 0.5
+CREPE_PERIODICITY_SMOOTH_FRAMES = 3
+CREPE_BATCH = 2048
+# On this laptop's CPU, 15 s of audio: tiny 1.7 s with weighted argmax, 7.3 s with
+# Viterbi; full 54 s either way. Only tiny + argmax fits a live request; the
+# segmenter does the smoothing Viterbi would.
+CREPE_MODEL = "tiny"
+CREPE_DECODER = "weighted_argmax"
+
+
+def track_crepe(audio: np.ndarray, fmin_hz: float, fmax_hz: float, model: str = CREPE_MODEL,
+                decoder: str = CREPE_DECODER) -> PitchTrack:
+    """torchcrepe: a pretrained network, trained on singing and instruments."""
+    import torch
+    import torchcrepe
+
+    if len(audio) < FRAME:
+        audio = np.pad(audio, (0, FRAME - len(audio)))
+    with torch.no_grad():
+        f0, periodicity = torchcrepe.predict(
+            torch.tensor(audio, dtype=torch.float32)[None], SAMPLE_RATE, HOP, fmin_hz, fmax_hz, model,
+            decoder=getattr(torchcrepe.decode, decoder), return_periodicity=True, batch_size=CREPE_BATCH, device="cpu")
+        periodicity = torchcrepe.filter.median(periodicity, CREPE_PERIODICITY_SMOOTH_FRAMES)
+    f0 = f0[0].numpy().astype(float)
+    periodicity = periodicity[0].numpy().astype(float)
+    f0[periodicity < CREPE_VOICED_PERIODICITY] = np.nan
+    times = np.arange(len(f0)) * HOP / SAMPLE_RATE
+    return PitchTrack(times, f0, periodicity, loudness_db(audio, len(f0)))

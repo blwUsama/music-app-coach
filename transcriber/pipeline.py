@@ -20,7 +20,8 @@ from cleanup import Note, clean, from_basic_pitch
 
 BASIC_PITCH = "basic-pitch"
 PYIN = "pyin"
-ENGINES = (BASIC_PITCH, PYIN)
+CREPE = "crepe"  # torchcrepe tiny + segmenter; needs torch (requirements-crepe.txt)
+ENGINES = (BASIC_PITCH, PYIN, CREPE)
 HOLD = "hold"  # whistle.py's segmenter, from v0
 V1 = "v1"  # segment.py: tuning offset, voicing hysteresis, hysteresis quantizer
 SEGMENTERS = (HOLD, V1)
@@ -57,7 +58,7 @@ class Result:
 
 
 def transcribe(path: str, model, duration_s: float, settings: Settings = Settings(), monophonic: bool = True) -> Result:
-    if settings.engine == PYIN:
+    if settings.engine in (PYIN, CREPE):
         return _transcribe_pyin(path, settings)
     if settings.engine != BASIC_PITCH:
         raise ValueError(f"Unknown engine {settings.engine!r}; use one of {ENGINES}")
@@ -99,7 +100,10 @@ def _transcribe_pyin(path: str, settings: Settings) -> Result:
     audio = tracking.load(path)
     if family == modes.AUTO:
         family = modes.detect(audio, tracking.SAMPLE_RATE)
-    track = tracking.track_pyin(audio, *modes.RANGES_HZ[family])
+    if settings.engine == CREPE:
+        track = tracking.track_crepe(audio, *modes.RANGES_HZ[family])
+    else:
+        track = tracking.track_pyin(audio, *modes.RANGES_HZ[family])
     if settings.segmenter == HOLD:
         onsets = librosa.onset.onset_detect(y=audio, sr=tracking.SAMPLE_RATE, hop_length=tracking.HOP, units="frames")
         notes = whistle.track_to_notes(track.f0_hz, track.voiced_prob, set(onsets.tolist()), track.dt)
@@ -109,7 +113,7 @@ def _transcribe_pyin(path: str, settings: Settings) -> Result:
     else:
         raise ValueError(f"Unknown segmenter {settings.segmenter!r}; use one of {SEGMENTERS}")
     notes = [n for n in notes if n.duration >= settings.min_note_ms / 1000]
-    return Result(notes, [], f"pyin ({family} range) + {settings.segmenter} segmenter", offset)
+    return Result(notes, [], f"{settings.engine} ({family} range) + {settings.segmenter} segmenter", offset)
 
 
 def _notes_v1(track, min_note_ms: float) -> tuple[list[Note], float]:

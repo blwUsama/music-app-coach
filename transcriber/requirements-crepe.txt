@@ -1,0 +1,5 @@
+# Optional: the crepe engine (torchcrepe tiny). Not needed by the default service.
+# CPU-only torch: pip install -r requirements-crepe.txt --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple
+-r requirements.txt
+torch==2.15.0+cpu
+torchcrepe==0.0.24
