@@ -16,7 +16,8 @@ public static class PlayedPlacement
             .ToList();
 
         return ctx.Played
-            .Select(p => new PlayedOnScore(p.Pitch, Round(p.Time), Round(p.Duration), p.Velocity, Round(BeatAt(ctx, anchors, p.Time))))
+            .Select(p => new PlayedOnScore(p.Pitch, Round(p.Time), Round(p.Duration), p.Velocity, Round(BeatAt(ctx, anchors, p.Time)),
+                p.CentsOff, p.Confidence))
             .ToList();
     }
 

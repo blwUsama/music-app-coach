@@ -31,7 +31,12 @@ public sealed record CoachEvent(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Length = null);
 
 /// <summary>A played note with latency removed and its estimated position in the score.</summary>
-public sealed record PlayedOnScore(int Pitch, double Time, double Duration, double Velocity, double Beat);
+/// <summary>A played note placed on the score. CentsOff and Confidence come from the transcriber
+/// (pyin engine) and are left out when it didn't measure them.</summary>
+public sealed record PlayedOnScore(
+    int Pitch, double Time, double Duration, double Velocity, double Beat,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? CentsOff = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Confidence = null);
 
 public sealed record TempoReport(
     IReadOnlyList<TempoPoint> Points,

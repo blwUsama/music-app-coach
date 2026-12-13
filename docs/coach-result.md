@@ -24,7 +24,7 @@ Indexes refer to `song.notes` (target) and `played` (this response).
     { "type": "extra", "played": 2 }
   ],
   "played": [
-    { "pitch": 64, "time": 0.01, "duration": 0.55, "velocity": 0.8, "beat": 0.02 }
+    { "pitch": 64, "time": 0.01, "duration": 0.55, "velocity": 0.8, "beat": 0.02, "centsOff": -12, "confidence": 0.86 }
   ],
   "tempo": {
     "points": [ { "beat": 1, "bpm": 98.2, "targetBpm": 100 } ],
@@ -48,6 +48,13 @@ Indexes refer to `song.notes` (target) and `played` (this response).
 | `noteAccuracy` | Target notes played with the correct pitch ÷ all target notes. Jam and hum also count `octave`; hum counts `close` as half |
 | `timingAccuracy` | Matched notes played on time ÷ matched notes |
 | `counts` | Totals of each verdict below |
+
+## `played`
+
+The notes heard, in recording order, each with `beat`: where it sits on the score
+(for drawing). `centsOff` (−50..50, after the singer's overall tuning offset) and
+`confidence` (0–1) come from the transcriber's pyin engine and are left out when
+not measured.
 
 ## `events`: the alignment, in song order
 

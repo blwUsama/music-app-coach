@@ -17,6 +17,19 @@ public class CoachServiceTests
     }
 
     [Fact]
+    public void Played_notes_keep_intonation_from_the_transcriber()
+    {
+        var song = CMajor(1);
+        var played = PerfectTake(song, tweak: (i, p) => i == 0 ? p with { CentsOff = -18, Confidence = 0.9 } : p);
+
+        var result = CoachService.Analyze(song, played);
+
+        Assert.Equal(-18, result.Played[0].CentsOff);
+        Assert.Equal(0.9, result.Played[0].Confidence);
+        Assert.Null(result.Played[1].CentsOff);
+    }
+
+    [Fact]
     public void Silence_asks_to_check_the_microphone()
     {
         var result = CoachService.Analyze(CMajor(1), []);
