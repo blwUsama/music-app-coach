@@ -137,6 +137,25 @@ class CleanUpTests(unittest.TestCase):
         self.assertEqual(len(segment.absorb_short(pieces, min_frames=10)), 2)
 
 
+class SlideInTests(unittest.TestCase):
+    def fold(self, cents):
+        pieces = segment.quantize(cents, np.isfinite(cents), DT)
+        return [(s.pitch, s.first, s.end) for s in segment.fold_slide_ins(pieces, cents, DT)]
+
+    def test_slow_slide_into_a_phrase_is_part_of_the_note(self):
+        cents = np.concatenate([curve((None, 0.2)), scoop(44, 48, 0.3), curve((48, 0.6))])
+        self.assertEqual(self.fold(cents), [(48, 20, 110)])
+
+    def test_held_pickup_note_stays(self):
+        cents = np.concatenate([curve((None, 0.2), (46, 0.2), (48, 0.6))])
+        self.assertEqual([p for p, _, _ in self.fold(cents)], [46, 48])
+
+    def test_slide_between_notes_mid_phrase_is_left_alone(self):
+        cents = np.concatenate([curve((44, 0.5)), scoop(44, 48, 0.3), curve((48, 0.6))])
+        pieces = segment.quantize(cents, np.isfinite(cents), DT)
+        self.assertEqual(segment.fold_slide_ins(pieces, cents, DT)[1:], pieces[1:])
+
+
 class OctaveTests(unittest.TestCase):
     def test_short_octave_jump_is_folded_back(self):
         cents = curve((52, 0.4), (64, 0.06), (52, 0.4))

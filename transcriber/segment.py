@@ -378,6 +378,44 @@ def absorb_short(segments: list[Segment], min_frames: int) -> list[Segment]:
                             neighbour.pitch, neighbour.cents_off)
 
 
+# People slide into a phrase: a hum often rises several semitones over a few hundred
+# ms before it settles. The quantizer cuts the slide into short pieces on the way.
+# After silence, a run of pieces that glide (few steady frames) monotonically into
+# a held note becomes part of that note, which then starts where the slide began.
+# A pickup note is held, so it is steady and stays a note.
+SLIDE_MAX_MS = 400.0
+SLIDE_STEADY_MAX = 0.5  # a gliding piece has under this share of steady frames
+
+
+def fold_slide_ins(segments: list[Segment], cents: np.ndarray, dt: float) -> list[Segment]:
+    smooth = sliding_median(cents, frames(VIBRATO_WINDOW_MS, dt))
+    rate = slope(smooth, dt)
+    longest = frames(SLIDE_MAX_MS, dt)
+
+    def steady(seg: Segment) -> float:
+        r = rate[seg.first:seg.end]
+        r = r[np.isfinite(r)]
+        return float(np.mean(np.abs(r) < STABLE_SLOPE_CENTS_PER_S)) if len(r) else 0.0
+
+    result: list[Segment] = []
+    i = 0
+    while i < len(segments):
+        if i == 0 or segments[i - 1].end < segments[i].first:  # starts out of silence
+            k = i
+            while (k + 1 < len(segments) and segments[k].end == segments[k + 1].first
+                   and steady(segments[k]) < SLIDE_STEADY_MAX and segments[k + 1].first - segments[i].first <= longest):
+                k += 1
+            steps = np.diff([seg.pitch for seg in segments[i:k + 1]])
+            if k > i and steady(segments[k]) >= SLIDE_STEADY_MAX and (np.all(steps > 0) or np.all(steps < 0)):
+                target = segments[k]
+                result.append(Segment(segments[i].first, target.end, target.pitch, target.cents_off))
+                i = k + 1
+                continue
+        result.append(segments[i])
+        i += 1
+    return result
+
+
 # A short note an octave off both neighbours is the same harmonic lock, caught
 # after segmentation (when it lasted too long for the curve-level fold).
 OCTAVE_NOTE_MAX_MS = 200.0
@@ -512,6 +550,7 @@ def transcribe(track, min_note_ms: float, version: str = "v1") -> TakeNotes:
     mask = voicing_mask(corrected, track.voiced_prob, track.rms_db, track.dt)
     segments = (quantize_v2 if version == "v2" else quantize)(corrected, mask, track.dt)
     segments = fold_octave_notes(segments, track.dt)
+    segments = fold_slide_ins(segments, corrected, track.dt)
     min_frames = frames(min_note_ms, track.dt)
     segments = _merge_same_pitch(absorb_short(segments, min_frames))
     dip_db = track.dip_db if getattr(track, "dip_db", None) is not None else track.rms_db
