@@ -138,7 +138,7 @@ def main() -> None:
             biases = [r["onset_bias_ms"] for r in rows if r["onset_bias_ms"] is not None]
             print(f"{'median':28} {'':5} {'':5} {statistics.median(r['f_onset'] for r in rows):6.2f} "
                   f"{statistics.median(r['f_onset_offset'] for r in rows):9.2f} "
-                  f"{_fmt(statistics.median(biases) if biases else None):>6}")
+                  f"{_fmt(round(statistics.median(biases), 1) if biases else None):>6}")
     if args.save:
         Path(args.save).parent.mkdir(parents=True, exist_ok=True)
         Path(args.save).write_text(json.dumps(saved, indent=1), encoding="utf-8")

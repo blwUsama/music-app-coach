@@ -48,16 +48,31 @@ GLIDE_S = 0.04  # legato: pitch slides this long into the next note
 REPEAT_DIP_DB = 10.0  # legato repeated notes: loudness dip, no silence (a soft "d")
 REPEAT_DIP_S = 0.05
 DETACHED_SHARE = 0.9  # detached notes sound for this share of their length
+# --syllable da: every note starts with a voiced "d" closure: quieter, muffled (the
+# tongue blocks the mouth, the upper harmonics drop), then a short burst on release.
+CLOSURE_S = 0.04
+CLOSURE_DB = 18.0
+CLOSURE_MUFFLE = 0.85  # share of the harmonics above the first lost in the closure
+BURST_S = 0.008
+BURST_GAIN = 0.05
 
 
 def render_voice(events: list[tuple[int, float, float, float]], total_s: float, vibrato_cents: float,
-                 scoop_cents: float, detune_cents: float, legato: bool, hum: bool) -> np.ndarray:
+                 scoop_cents: float, detune_cents: float, legato: bool, hum: bool,
+                 repeat_dip_db: float = REPEAT_DIP_DB, repeat_dip_s: float = REPEAT_DIP_S,
+                 repeat_dip_cents: float = 0.0, syllable: bool = False) -> np.ndarray:
     """events: (midi, start_s, end_s, velocity). Pitch and loudness are drawn as
-    curves first and turned into sound once, so glides and vibrato are smooth."""
+    curves first and turned into sound once, so glides and vibrato are smooth.
+
+    repeat_dip_*: how a legato repeat on one pitch is marked: loudness dip depth,
+    length, and a pitch sag (a real "hm-hm" often droops a little between notes).
+    """
     n = int(total_s * SAMPLE_RATE)
     t = np.arange(n) / SAMPLE_RATE
     cents = np.full(n, np.nan)
     gain = np.zeros(n)
+    closure = np.zeros(n)  # 1 inside a "d" closure
+    burst = np.zeros(n)
     for i, (midi, start, end, velocity) in enumerate(events):
         sounding_end = end if legato else start + (end - start) * DETACHED_SHARE
         a, b = int(start * SAMPLE_RATE), min(n, int(sounding_end * SAMPLE_RATE))
@@ -74,21 +89,35 @@ def render_voice(events: list[tuple[int, float, float, float]], total_s: float, 
             previous = cents[a - 1] if a > 0 and np.isfinite(cents[a - 1]) else target
             glide = local < GLIDE_S
             curve[glide] = previous + (target - previous) * local[glide] / GLIDE_S
+        repeat = i > 0 and events[i - 1][0] == midi and events[i - 1][2] >= start - 1e-6
+        if legato and repeat and repeat_dip_cents:
+            sag = local < repeat_dip_s
+            curve[sag] -= repeat_dip_cents * (1 - local[sag] / repeat_dip_s)
         cents[a:b] = curve
         envelope = np.minimum(1, local / VOICE_ATTACK_S) * np.clip((sounding_end - start - local) / VOICE_RELEASE_S, 0, 1)
         if legato:
-            envelope = np.maximum(envelope, 10 ** (-REPEAT_DIP_DB / 20))
-            if i > 0 and events[i - 1][0] == midi and events[i - 1][2] >= start - 1e-6:
-                dip = local < REPEAT_DIP_S
-                envelope[dip] = np.minimum(envelope[dip], 10 ** (-REPEAT_DIP_DB / 20) + local[dip] / REPEAT_DIP_S)
+            floor = 10 ** (-repeat_dip_db / 20)
+            envelope = np.maximum(envelope, floor)
+            if repeat:
+                dip = local < repeat_dip_s
+                envelope[dip] = np.minimum(envelope[dip], floor + (1 - floor) * local[dip] / repeat_dip_s)
             else:
                 envelope = np.minimum(1, np.maximum(envelope, local / VOICE_ATTACK_S))
+        if syllable:
+            shut = local < CLOSURE_S
+            envelope[shut] *= 10 ** (-CLOSURE_DB / 20)
+            closure[a:b][shut] = 1.0
+            k = a + int(CLOSURE_S * SAMPLE_RATE)
+            burst[k:k + int(BURST_S * SAMPLE_RATE)] = BURST_GAIN * velocity
         gain[a:b] = np.maximum(gain[a:b], velocity * np.clip(envelope, 0, 1))
     hz = 440 * 2 ** ((np.nan_to_num(cents, nan=6900.0) / 100 - 69) / 12)
     phase = 2 * np.pi * np.cumsum(hz) / SAMPLE_RATE
     harmonics = HUM_HARMONICS if hum else VOICE_HARMONICS
-    wave = sum(np.sin(k * phase) / k * (k * hz < SAMPLE_RATE / 2) for k in range(1, harmonics + 1))
-    return 0.25 * gain * wave
+    upper = 1 - CLOSURE_MUFFLE * closure
+    wave = sum(np.sin(k * phase) / k * (k * hz < SAMPLE_RATE / 2) * (1 if k == 1 else upper)
+               for k in range(1, harmonics + 1))
+    noise = np.random.default_rng(0).standard_normal(n) * burst
+    return 0.25 * gain * wave + noise
 
 
 def main() -> None:
@@ -108,6 +137,10 @@ def main() -> None:
     voice.add_argument("--detune", type=float, default=0, help="whole take this many cents sharp (negative = flat)")
     voice.add_argument("--legato", action="store_true", help="no gaps: glides between notes, dips on repeats")
     voice.add_argument("--transpose", type=int, default=0, help="semitones, e.g. -12 for a low voice")
+    voice.add_argument("--repeat-dip-db", type=float, default=REPEAT_DIP_DB, help="legato repeats: loudness dip depth")
+    voice.add_argument("--repeat-dip-ms", type=float, default=REPEAT_DIP_S * 1000, help="legato repeats: dip length")
+    voice.add_argument("--repeat-dip-cents", type=float, default=0, help="legato repeats: pitch sag into the note")
+    voice.add_argument("--syllable", choices=["da"], help='start every note with a consonant ("da-da-da")')
     args = parser.parse_args()
 
     notes = sorted(pretty_midi.PrettyMIDI(args.midi).instruments[0].notes, key=lambda n: n.start)
@@ -131,7 +164,9 @@ def main() -> None:
         begin = int(start * SAMPLE_RATE)
         audio[begin:begin + len(samples)] += samples
     if args.voice:
-        audio = render_voice(events, total, args.vibrato, args.scoop, args.detune, args.legato, args.hum)
+        audio = render_voice(events, total, args.vibrato, args.scoop, args.detune, args.legato, args.hum,
+                             args.repeat_dip_db, args.repeat_dip_ms / 1000, args.repeat_dip_cents,
+                             args.syllable == "da")
 
     truth = Path(args.out).with_suffix(".truth.json")
     truth.write_text(json.dumps({"detune_cents": args.detune if args.voice else 0, "notes": [

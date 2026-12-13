@@ -22,6 +22,10 @@ VARIANTS = {
     "low": ["--voice", "--transpose", "-17"],
     "hum": ["--voice", "--hum", "--transpose", "-12", "--vibrato", "30"],
     "hard": ["--voice", "--legato", "--vibrato", "50", "--scoop", "120", "--detune", "25", "--transpose", "-12"],
+    # Repeats on one pitch, the way people hum and sing them for the coach.
+    "hm-repeats": ["--voice", "--hum", "--legato", "--transpose", "-12", "--vibrato", "20",
+                   "--repeat-dip-db", "4", "--repeat-dip-ms", "60", "--repeat-dip-cents", "30"],
+    "da-da": ["--voice", "--legato", "--syllable", "da", "--transpose", "-12", "--vibrato", "20"],
 }
 
 
