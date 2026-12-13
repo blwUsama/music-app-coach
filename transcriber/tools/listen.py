@@ -46,6 +46,7 @@ def main() -> None:
     parser.add_argument("takes", nargs="+")
     parser.add_argument("--engines", default="basic-pitch,pyin")
     parser.add_argument("--mode", default="auto")
+    parser.add_argument("--tuning", default="global", help="global or follow (the singer's drift)")
     parser.add_argument("--out", default=str(OUT_DIR))
     args = parser.parse_args()
 
@@ -69,14 +70,14 @@ def main() -> None:
         voice, _ = librosa.load(str(path), sr=SAMPLE_RATE, mono=True)
         voice = 0.8 * voice / max(1e-9, float(np.abs(voice).max()))
         for engine in engines:
-            result = pipeline.transcribe(str(path), model, seconds, pipeline.Settings(engine=engine, mode=args.mode))
+            result = pipeline.transcribe(str(path), model, seconds, pipeline.Settings(engine=engine, mode=args.mode, tuning=args.tuning))
             notes = [type("N", (), {"pitch": n.pitch, "start": n.start, "duration": n.duration}) for n in result.notes]
             centre = float(np.median([n.pitch for n in notes])) if notes else 60
             tones = render(notes, seconds, 12 if centre < LOW_VOICE_MIDI else 0)
             stereo = np.zeros((len(tones), 2))
             stereo[: len(voice), 0] = voice[: len(tones)]
             stereo[:, 1] = tones
-            target = out / f"{path.stem}-{engine}.wav"
+            target = out / f"{path.stem}-{engine}{'-follow' if args.tuning == 'follow' else ''}.wav"
             soundfile.write(str(target), stereo, SAMPLE_RATE)
             print(f"{target}  ({len(notes)} notes)")
 

@@ -41,6 +41,42 @@ class TuningOffsetTests(unittest.TestCase):
         self.assertEqual(segment.tuning_offset(curve((None, 1), (64, 0.05)), DT), 0.0)
 
 
+class DriftTests(unittest.TestCase):
+    def melody(self, seconds_per_note=0.4, repeats=8):
+        steps = [60, 62, 64, 65, 67, 65, 64, 62] * repeats
+        return curve(*[(m, seconds_per_note) for m in steps])
+
+    def test_follows_a_singer_going_flat(self):
+        # Over a semitone of drift, "60 sung 90 cents flat" and "59 sung 10 sharp" sound
+        # the same, so the track may sit a whole semitone off; it must follow the shape.
+        cents = self.melody()
+        drift = np.linspace(30, -90, len(cents))  # 30 sharp to 90 flat
+        track = segment.tuning_track(cents + drift, DT)
+        middle = slice(len(cents) // 4, 3 * len(cents) // 4)
+        self.assertLess(np.ptp(track[middle] - drift[middle]), 15)
+
+    def test_steady_singer_gives_a_flat_track(self):
+        track = segment.tuning_track(self.melody() - 35, DT)
+        self.assertLess(np.ptp(track), 10)
+        self.assertAlmostEqual(float(np.median(track)), -35, delta=5)
+
+    def test_drifting_take_keeps_the_melody(self):
+        cents = self.melody(repeats=6)
+        drifted = cents + np.linspace(30, -90, len(cents))
+        mask = np.isfinite(drifted)
+        follow = [s.pitch for s in segment.quantize(drifted - segment.tuning_track(drifted, DT), mask, DT)]
+        intended = [60, 62, 64, 65, 67, 65, 64, 62] * 6
+        self.assertEqual(len(follow), len(intended))
+        self.assertEqual(np.diff(follow).tolist(), np.diff(intended).tolist())  # every interval right
+
+    def test_steady_take_is_unchanged_by_following(self):
+        cents = self.melody() + 42  # near the edge, but steady
+        mask = np.isfinite(cents)
+        once = [s.pitch for s in segment.quantize(cents - segment.tuning_offset(cents, DT), mask, DT)]
+        follow = [s.pitch for s in segment.quantize(cents - segment.tuning_track(cents, DT), mask, DT)]
+        self.assertEqual(follow, once)
+
+
 class VoicingMaskTests(unittest.TestCase):
     def mask(self, cents, prob=None, db=None):
         prob = np.where(np.isfinite(cents), 0.4, 0.01) if prob is None else prob

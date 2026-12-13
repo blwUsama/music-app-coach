@@ -39,6 +39,7 @@ class Settings:
     engine: str = PYIN  # basic-pitch is v0, kept selectable
     mode: str = "auto"  # hum, sing, whistle or auto (pyin engine only)
     segmenter: str = V1  # pyin engine only
+    tuning: str = "global"  # v1/v2 segmenter: "global" offset, or "follow" the singer's drift
 
 
 @dataclass
@@ -110,19 +111,19 @@ def _transcribe_pyin(path: str, settings: Settings) -> Result:
         notes = whistle.track_to_notes(track.f0_hz, track.voiced_prob, set(onsets.tolist()), track.dt)
         offset = None
     elif settings.segmenter in (V1, V2):
-        notes, offset = _notes_v1(track, settings.min_note_ms, settings.segmenter)
+        notes, offset = _notes_v1(track, settings.min_note_ms, settings.segmenter, settings.tuning)
     else:
         raise ValueError(f"Unknown segmenter {settings.segmenter!r}; use one of {SEGMENTERS}")
     notes = [n for n in notes if n.duration >= settings.min_note_ms / 1000]
     return Result(notes, [], f"{settings.engine} ({family} range) + {settings.segmenter} segmenter", offset)
 
 
-def _notes_v1(track, min_note_ms: float, version: str = V1) -> tuple[list[Note], float]:
+def _notes_v1(track, min_note_ms: float, version: str = V1, tuning: str = "global") -> tuple[list[Note], float]:
     import numpy as np
 
     import segment
 
-    take = segment.transcribe(track, min_note_ms, version)
+    take = segment.transcribe(track, min_note_ms, version, tuning)
     notes = [Note(s.pitch, s.first * track.dt, s.end * track.dt,
                   round(float(np.mean(track.voiced_prob[s.first:s.end])), 3), s.cents_off, c)
              for s, c in zip(take.segments, take.confidences)]

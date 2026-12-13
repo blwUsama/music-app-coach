@@ -70,6 +70,42 @@ def tuning_offset(cents: np.ndarray, dt: float) -> float:
     return float(mean / (2 * np.pi) * CENTS_PER_SEMITONE)
 
 
+# Untrained singers drift: a 44 s hum measured +46, +38, +23, +7, +37 cents off the
+# grid in successive 5 s stretches. One offset for the whole take then puts some
+# stretches near the edge between semitones, and their notes flip. Following the
+# drift, the offset is measured over a window long enough to hold several notes
+# (the melody's own steps are whole semitones, invisible to a measure mod 100).
+TUNING_GLOBAL = "global"
+TUNING_FOLLOW = "follow"
+TUNINGS = (TUNING_GLOBAL, TUNING_FOLLOW)
+DRIFT_WINDOW_S = 4.0
+
+
+def tuning_track(cents: np.ndarray, dt: float) -> np.ndarray:
+    """The offset off the grid at every frame, in cents, following slow drift.
+
+    Unwrapped over time, so a singer who goes a whole semitone flat is followed
+    past -50 instead of jumping to +50. Shifted by whole semitones to sit nearest
+    the single offset (tuning_offset), so a take that doesn't drift keeps exactly
+    its notes; without that anchor a take near +-50 can land a semitone away.
+    """
+    smooth = sliding_median(cents, frames(VIBRATO_WINDOW_MS, dt))
+    rate = slope(smooth, dt)
+    stable = np.isfinite(smooth) & np.isfinite(rate) & (np.abs(rate) < STABLE_SLOPE_CENTS_PER_S)
+    if stable.sum() < MIN_STABLE_FRAMES:
+        return np.zeros(len(cents))
+    angle = 2 * np.pi * (np.where(stable, smooth, 0.0) % CENTS_PER_SEMITONE) / CENTS_PER_SEMITONE
+    votes = np.where(stable, np.exp(1j * angle), 0)
+    window = np.ones(frames(DRIFT_WINDOW_S * 1000, dt))
+    summed = np.convolve(votes, window, mode="same")
+    counts = np.convolve(stable.astype(float), window, mode="same")
+    known = counts >= MIN_STABLE_FRAMES
+    phase = np.unwrap(np.angle(summed[known]))
+    offset = np.interp(np.arange(len(cents)), np.flatnonzero(known), phase / (2 * np.pi) * CENTS_PER_SEMITONE)
+    anchor = tuning_offset(cents, dt)
+    return offset - CENTS_PER_SEMITONE * np.round((np.median(offset) - anchor) / CENTS_PER_SEMITONE)
+
+
 # ---------- voicing mask ----------
 
 # Hysteresis on pYIN's voicing probability, like a Schmitt trigger: switching on
@@ -541,12 +577,18 @@ class TakeNotes:
     confidences: list[float]
 
 
-def transcribe(track, min_note_ms: float, version: str = "v1") -> TakeNotes:
+def transcribe(track, min_note_ms: float, version: str = "v1", tuning: str = TUNING_GLOBAL) -> TakeNotes:
     """A tracking.PitchTrack in, notes on the semitone grid out (frame indexes).
-    version picks the quantizer: v1 hysteresis, v2 optimal fit; the rest is shared."""
+    version picks the quantizer: v1 hysteresis, v2 optimal fit; the rest is shared.
+    tuning: one offset for the take (global) or one that follows the singer's drift."""
     cents = fold_into_range(fold_octave_blips(track.cents(), track.dt))
-    offset = tuning_offset(cents, track.dt)
-    corrected = cents - offset
+    if tuning == TUNING_FOLLOW:
+        drift = tuning_track(cents, track.dt)
+        offset = float(np.median(drift))
+        corrected = cents - drift
+    else:
+        offset = tuning_offset(cents, track.dt)
+        corrected = cents - offset
     mask = voicing_mask(corrected, track.voiced_prob, track.rms_db, track.dt)
     segments = (quantize_v2 if version == "v2" else quantize)(corrected, mask, track.dt)
     segments = fold_octave_notes(segments, track.dt)
