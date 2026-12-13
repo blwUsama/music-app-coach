@@ -94,3 +94,25 @@ against an earlier `--save`:
 
 `err%` counts missed + wrong + octave + extra notes per reference note. Near misses
 (1-2 semitones) are a separate column: hum mode gives them half credit.
+
+### Tools for the pyin engine (tonight's work)
+
+| Tool | What it does |
+|---|---|
+| `tools/draft_manifest.py` | Guesses passes, mode and bars for unlabelled recordings into `takes/manifest.json` (all provisional; judged by the best of both engines so the labels don't favour one) |
+| `tools/review_sheet.py` | `takes/review/index.html`: listen to each pass, see its plot and both engines' scores, fix the manifest |
+| `tools/plot_take.py` | Debug plot: pitch curve, notes, fitted reference, loudness (`--engine pyin`) |
+| `tools/make_synthetic_set.py` | Renders 3 songs x 9 voice variants (vibrato, scoop, flat, legato, low, hum, ...) with exact truth into `takes/synthetic/` |
+| `tools/score_truth.py` | Scores synthetic takes against their truth: mir_eval note F-measure and absolute onset bias |
+
+```
+.venv/Scripts/pip install -r requirements-dev.txt
+.venv/Scripts/python tools/compare_take.py --manifest takes/manifest.json --summary --engine pyin --baseline takes/scores/v0.json
+.venv/Scripts/python tools/score_truth.py takes/synthetic/*.wav --engine pyin
+```
+
+Engines: `basic-pitch` (v0, the default), `pyin` (pYIN + `segment.py`), `crepe`
+(torchcrepe tiny + `segment.py`, optional: `requirements-crepe.txt`).
+Segmenters for pyin/crepe: `v1` (hysteresis quantizer, default), `v2` (optimal
+piecewise-constant fit), `hold` (v0's whistle segmenter). Switch the service with
+`TRANSCRIBER_ENGINE=pyin`; nothing else changes.
