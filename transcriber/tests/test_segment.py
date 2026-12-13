@@ -248,3 +248,27 @@ class VibratoPitchTests(unittest.TestCase):
             cents = curve((None, phase_shift * DT), (64, 1.0), vibrato_cents=80)
             found = [s.pitch for s in segment.quantize(cents, np.isfinite(cents), DT)]
             self.assertEqual(found, [64], f"shift {phase_shift}")
+
+
+def notes_v2(cents):
+    return [(s.pitch, s.first, s.end) for s in segment.quantize_v2(cents, np.isfinite(cents), DT)]
+
+
+class OptimalFitTests(unittest.TestCase):
+    def test_vibrato_stays_one_note(self):
+        self.assertEqual([p for p, _, _ in notes_v2(curve((64, 1.5), vibrato_cents=80))], [64])
+
+    def test_step_is_found_exactly(self):
+        found = notes_v2(curve((64, 0.5), (67, 0.5)))
+        self.assertEqual([p for p, _, _ in found], [64, 67])
+        self.assertLessEqual(abs(found[1][1] - 50), 1)
+
+    def test_semitone_steps_with_vibrato(self):
+        cents = curve((64, 0.3), (65, 0.3), (64, 0.3), (62, 0.3), vibrato_cents=40)
+        self.assertEqual([p for p, _, _ in notes_v2(cents)], [64, 65, 64, 62])
+
+    def test_short_blip_is_absorbed_by_clean_up(self):
+        # v2 isolates a 40 ms blip (it really is a different pitch); clean-up absorbs it, as in v1.
+        cents = curve((64, 0.4), (66, 0.04), (64, 0.4))
+        found = segment.absorb_short(segment.quantize_v2(cents, np.isfinite(cents), DT), min_frames=12)
+        self.assertEqual([s.pitch for s in segment._merge_same_pitch(found)], [64])

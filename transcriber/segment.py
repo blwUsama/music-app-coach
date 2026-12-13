@@ -297,6 +297,61 @@ def _merge_same_pitch(segments: list[Segment]) -> list[Segment]:
     return merged
 
 
+# ---------- segmenter v2: optimal piecewise-constant fit ----------
+
+# Instead of walking the curve greedily, choose the boundaries that minimise the
+# squared deviation of every frame from its note's mean, plus BETA per note
+# (dynamic programming, exact). Vibrato is then just variance inside a note.
+# BETA in cents^2 x frames, set between the two gains a cut can buy: cutting
+# ±50-cent vibrato into half-cycles saves ~8 000 per cut (~21 000 at ±80); a
+# real semitone step between two 250 ms notes saves ~125 000.
+BETA = 30000.0
+V2_MIN_NOTE_MS = 60.0  # no note shorter than this (the v1 switch time)
+
+
+def quantize_v2(cents: np.ndarray, mask: np.ndarray, dt: float) -> list[Segment]:
+    segments: list[Segment] = []
+    shortest = frames(V2_MIN_NOTE_MS, dt)
+    for start, end in runs(mask):
+        raw = cents[start:end]
+        if not np.isfinite(raw).any():
+            continue
+        filled = _interpolate_nan(raw)
+        bounds = _optimal_bounds(filled, shortest)
+        for a, b in zip(bounds[:-1], bounds[1:]):
+            piece = _segment(raw, a, b, start, dt)
+            if piece is not None:
+                segments.append(piece)
+    return _merge_same_pitch(segments)
+
+
+def _interpolate_nan(values: np.ndarray) -> np.ndarray:
+    known = np.flatnonzero(np.isfinite(values))
+    return np.interp(np.arange(len(values)), known, values[known])
+
+
+def _optimal_bounds(values: np.ndarray, shortest: int) -> list[int]:
+    n = len(values)
+    if n < 2 * shortest:
+        return [0, n]
+    s1 = np.concatenate([[0.0], np.cumsum(values)])
+    s2 = np.concatenate([[0.0], np.cumsum(values ** 2)])
+    best = np.full(n + 1, np.inf)
+    best[0] = 0.0
+    previous = np.zeros(n + 1, dtype=int)
+    for t in range(shortest, n + 1):
+        starts = np.arange(0, t - shortest + 1)
+        length = t - starts
+        cost = (s2[t] - s2[starts]) - (s1[t] - s1[starts]) ** 2 / length
+        total = best[starts] + cost + BETA
+        k = int(np.argmin(total))
+        best[t], previous[t] = total[k], starts[k]
+    bounds = [n]
+    while bounds[-1] > 0:
+        bounds.append(previous[bounds[-1]])
+    return bounds[::-1]
+
+
 # ---------- clean-up ----------
 
 
@@ -448,13 +503,14 @@ class TakeNotes:
     confidences: list[float]
 
 
-def transcribe(track, min_note_ms: float) -> TakeNotes:
-    """A tracking.PitchTrack in, notes on the semitone grid out (frame indexes)."""
+def transcribe(track, min_note_ms: float, version: str = "v1") -> TakeNotes:
+    """A tracking.PitchTrack in, notes on the semitone grid out (frame indexes).
+    version picks the quantizer: v1 hysteresis, v2 optimal fit; the rest is shared."""
     cents = fold_into_range(fold_octave_blips(track.cents(), track.dt))
     offset = tuning_offset(cents, track.dt)
     corrected = cents - offset
     mask = voicing_mask(corrected, track.voiced_prob, track.rms_db, track.dt)
-    segments = quantize(corrected, mask, track.dt)
+    segments = (quantize_v2 if version == "v2" else quantize)(corrected, mask, track.dt)
     segments = fold_octave_notes(segments, track.dt)
     min_frames = frames(min_note_ms, track.dt)
     segments = _merge_same_pitch(absorb_short(segments, min_frames))

@@ -24,7 +24,8 @@ CREPE = "crepe"  # torchcrepe tiny + segmenter; needs torch (requirements-crepe.
 ENGINES = (BASIC_PITCH, PYIN, CREPE)
 HOLD = "hold"  # whistle.py's segmenter, from v0
 V1 = "v1"  # segment.py: tuning offset, voicing hysteresis, hysteresis quantizer
-SEGMENTERS = (HOLD, V1)
+V2 = "v2"  # segment.py with the optimal piecewise-constant fit instead of the hysteresis quantizer
+SEGMENTERS = (HOLD, V1, V2)
 
 
 @dataclass(frozen=True)
@@ -108,20 +109,20 @@ def _transcribe_pyin(path: str, settings: Settings) -> Result:
         onsets = librosa.onset.onset_detect(y=audio, sr=tracking.SAMPLE_RATE, hop_length=tracking.HOP, units="frames")
         notes = whistle.track_to_notes(track.f0_hz, track.voiced_prob, set(onsets.tolist()), track.dt)
         offset = None
-    elif settings.segmenter == V1:
-        notes, offset = _notes_v1(track, settings.min_note_ms)
+    elif settings.segmenter in (V1, V2):
+        notes, offset = _notes_v1(track, settings.min_note_ms, settings.segmenter)
     else:
         raise ValueError(f"Unknown segmenter {settings.segmenter!r}; use one of {SEGMENTERS}")
     notes = [n for n in notes if n.duration >= settings.min_note_ms / 1000]
     return Result(notes, [], f"{settings.engine} ({family} range) + {settings.segmenter} segmenter", offset)
 
 
-def _notes_v1(track, min_note_ms: float) -> tuple[list[Note], float]:
+def _notes_v1(track, min_note_ms: float, version: str = V1) -> tuple[list[Note], float]:
     import numpy as np
 
     import segment
 
-    take = segment.transcribe(track, min_note_ms)
+    take = segment.transcribe(track, min_note_ms, version)
     notes = [Note(s.pitch, s.first * track.dt, s.end * track.dt,
                   round(float(np.mean(track.voiced_prob[s.first:s.end])), 3), s.cents_off, c)
              for s, c in zip(take.segments, take.confidences)]
