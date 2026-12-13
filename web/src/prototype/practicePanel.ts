@@ -4,6 +4,7 @@ import type { Song } from '../api/types'
 import type { Player } from '../audio/player'
 import { beatToSeconds } from '../audio/tempo'
 import { coachTake, type CoachMode, type CoachResult } from './api'
+import { barCells, mistakes } from './coachView'
 import { createMetronome } from './metronome'
 import { beatsPerBar } from './notes'
 import { startRecording, type Recording } from './recorder'
@@ -205,7 +206,7 @@ export function createPracticePanel({ player, savedSong, onResult }: PracticePan
       const result = await coachTake(blob, name, { songId: song.id, startSeconds, rate, mode: s.mode, latencyMs: s.latencyMs })
       showMessage(result.played.length === 0 ? 'No notes were heard in that take. Try again closer to the mic.' : '')
       lastResult = result
-      renderResult(result)
+      renderResult(result, song)
       onResult(result, rate)
     } catch (error) {
       showMessage((error as Error).message, true)
@@ -220,7 +221,7 @@ export function createPracticePanel({ player, savedSong, onResult }: PracticePan
     root.classList.toggle('busy', busy)
   }
 
-  function renderResult(result: CoachResult) {
+  function renderResult(result: CoachResult, song: Song) {
     const { summary, tips, tempo } = result
     const c = summary.counts
     const pct = (x: number) => `${Math.round(x * 100)}%`
@@ -243,11 +244,14 @@ export function createPracticePanel({ player, savedSong, onResult }: PracticePan
         <div class="score ${scoreClass}"><strong>${Math.round(summary.score)}</strong><span>score</span></div>
         <div class="result-stats">
           <p><strong>${pct(summary.noteAccuracy)}</strong> notes right · <strong>${pct(summary.timingAccuracy)}</strong> on time
-             · ${{ strict: 'Strict', jam: 'Jam', hum: 'Hum' }[result.mode]} mode${tempo.bars.length > 1 ? ` · steadiness ±${tempo.steadiness.toFixed(1)} BPM` : ''}</p>
+             · ${{ strict: 'Strict', jam: 'Jam', hum: 'Hum' }[result.mode]} mode${tempo.bars.length > 1 ? ` · steadiness ±${tempo.steadiness.toFixed(1)} BPM` : ''}${keyBadge(result.keyShift ?? 0)}</p>
           <ul class="chips"></ul>
         </div>
         <button class="clear-result">Clear</button>
       </div>
+      <h3>Bar by bar <span class="muted">— where it went wrong</span></h3>
+      <ol class="bar-strip"></ol>
+      <ul class="mistakes"></ul>
       <ol class="tips"></ol>
       <h3>Tempo per bar <span class="muted">— <span class="legend-played">you</span> vs <span class="legend-target">written</span>${tempo.dips.some((d) => d.cause === 'hesitation') ? ' · <span class="legend-dip">▼ you hesitated</span>' : ''}</span></h3>
       <div class="chart"><canvas></canvas></div>
@@ -261,6 +265,24 @@ export function createPracticePanel({ player, savedSong, onResult }: PracticePan
       li.textContent = `${count} ${label}`
       chipList.append(li)
     }
+    const strip = results.querySelector('.bar-strip')!
+    for (const cell of barCells(result, song)) {
+      const li = document.createElement('li')
+      li.className = `bar-cell ${cell.severity}`
+      li.textContent = cell.mistakes > 0 ? String(cell.mistakes) : ''
+      li.title = `Bar ${cell.bar}: ${cell.severity === 'empty' ? 'nothing to judge' : cell.mistakes === 0 ? (cell.severity === 'good' ? 'clean' : 'small slips') : `${cell.mistakes} mistake${cell.mistakes === 1 ? '' : 's'}`}`
+      li.dataset.bar = String(cell.bar)
+      strip.append(li)
+    }
+    const mistakeList = results.querySelector('.mistakes')!
+    for (const m of mistakes(result, song)) {
+      const li = document.createElement('li')
+      li.className = `mistake ${m.severity}`
+      li.innerHTML = `<span class="mistake-bar">Bar ${m.bar}</span> `
+      li.append(m.text)
+      mistakeList.append(li)
+    }
+    if (mistakeList.childElementCount === 0) mistakeList.remove()
     const tipList = results.querySelector('.tips')!
     for (const tip of tips) {
       const li = document.createElement('li')
@@ -270,6 +292,12 @@ export function createPracticePanel({ player, savedSong, onResult }: PracticePan
     if (tips.length === 0) tipList.remove()
     results.querySelector('.clear-result')!.addEventListener('click', clear)
     drawTempoChart(results.querySelector('canvas')!, tempo)
+  }
+
+  function keyBadge(shift: number) {
+    if (shift === 0) return ''
+    const steps = Math.abs(shift)
+    return ` · <span class="key-badge" title="Hum mode judges the melody in the key you hummed">sung ${steps} semitone${steps === 1 ? '' : 's'} ${shift > 0 ? 'lower' : 'higher'}, judged in your key</span>`
   }
 
   function clear() {
