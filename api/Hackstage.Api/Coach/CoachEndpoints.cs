@@ -60,7 +60,8 @@ public static class CoachEndpoints
             var (transcription, error) = await TranscriptionEndpoints.TranscribeAsync(file, transcriber, cancellationToken);
             if (error is not null) return error;
 
-            return Results.Ok(Run(song, transcription!.Played, request));
+            var result = Run(song, transcription!.Played, request);
+            return Results.Ok(result with { Tips = Tips.WithTuning(result.Tips, transcription.TuningOffsetCents) });
         }).DisableAntiforgery();
 
         return app;

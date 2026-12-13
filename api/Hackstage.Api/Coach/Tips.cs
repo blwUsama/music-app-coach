@@ -5,6 +5,24 @@ public static class Tips
 {
     public const int Max = 3;
     public const double MinDriftBpmPerBar = 2;
+    /// <summary>A whole take this far off standard pitch is worth mentioning (a quarter tone is 50).</summary>
+    public const double MinTuningOffsetCents = 25;
+
+    /// <summary>
+    /// Adds a note about the singer's overall tuning, measured by the transcriber, when there is room.
+    /// Notes are judged against the singer's own tuning, so it never costs points; it is
+    /// still worth knowing when singing along with a backing track.
+    /// </summary>
+    public static List<string> WithTuning(IReadOnlyList<string> tips, double? tuningOffsetCents)
+    {
+        var result = tips.ToList();
+        if (tuningOffsetCents is not { } cents || Math.Abs(cents) < MinTuningOffsetCents || result.Count >= Max)
+            return result;
+        var direction = cents > 0 ? "sharp" : "flat";
+        result.Add($"Your whole take sat about {Math.Abs(Math.Round(cents))} cents {direction} of standard pitch. " +
+                   "Notes were judged against your own tuning, but with a backing track you'd sound off.");
+        return result;
+    }
 
     public static List<string> Write(CoachContext ctx, IReadOnlyList<CoachEvent> events, CoachSummary summary, TempoReport tempo)
     {

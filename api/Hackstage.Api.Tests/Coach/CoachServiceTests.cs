@@ -29,6 +29,25 @@ public class CoachServiceTests
         Assert.Null(result.Played[1].CentsOff);
     }
 
+    [Theory]
+    [InlineData(33.3, "about 33 cents sharp")]
+    [InlineData(-40, "about 40 cents flat")]
+    public void Mentions_a_take_sung_off_standard_pitch(double cents, string expected)
+    {
+        var tips = Tips.WithTuning(["Clean take! Try it 10 % faster."], cents);
+
+        Assert.Equal(2, tips.Count);
+        Assert.Contains(expected, tips[1]);
+    }
+
+    [Fact]
+    public void Says_nothing_about_tuning_when_close_unknown_or_out_of_room()
+    {
+        Assert.Single(Tips.WithTuning(["a"], 12));
+        Assert.Single(Tips.WithTuning(["a"], null));
+        Assert.Equal(3, Tips.WithTuning(["a", "b", "c"], 45).Count);
+    }
+
     [Fact]
     public void Silence_asks_to_check_the_microphone()
     {

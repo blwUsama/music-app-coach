@@ -133,6 +133,22 @@ public sealed class TranscriptionEndpointTests : IDisposable
     }
 
     [Fact]
+    public async Task Coach_take_mentions_the_singers_tuning()
+    {
+        var song = (await _client.GetFromJsonAsync<Hackstage.Api.Songs.Song>("/songs/twinkle-twinkle"))!;
+        var secondsPerBeat = 60 / song.Bpm;
+        _factory.Transcriber.Notes = song.Notes
+            .Select(n => new PlayedNote(n.Pitch, 1 + n.Start * secondsPerBeat, n.Duration * secondsPerBeat * 0.9, 0.8))
+            .ToList();
+        _factory.Transcriber.TuningOffsetCents = -38;
+
+        var response = await _client.PostAsync("/coach/take", Form(("songId", "twinkle-twinkle"), ("startSeconds", "1")));
+        var tips = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("tips");
+
+        Assert.Contains(tips.EnumerateArray(), t => t.GetString()!.Contains("38 cents flat"));
+    }
+
+    [Fact]
     public async Task Coach_take_checks_the_song_before_transcribing()
     {
         var response = await _client.PostAsync("/coach/take", Form(("songId", "nope")));
