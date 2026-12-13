@@ -30,9 +30,12 @@ export interface PianoRollOptions {
   onCommit(notes: SongNote[]): void
   /** Short sound when a note is picked or placed. */
   preview(pitch: number): void
+  /** Sustained sound while a note or piano key is held down; release() ends it. */
+  hold(pitch: number): void
+  release(): void
 }
 
-export function createPianoRoll({ player, onCommit, preview }: PianoRollOptions) {
+export function createPianoRoll({ player, onCommit, preview, hold, release }: PianoRollOptions) {
   const root = document.createElement('section')
   root.className = 'piano-roll'
   root.innerHTML = `
@@ -247,6 +250,19 @@ export function createPianoRoll({ player, onCommit, preview }: PianoRollOptions)
     }
   }
 
+  // The piano keys play while pressed, in every tab.
+  keysCanvas.addEventListener('pointerdown', (event) => {
+    const y = event.clientY - keysCanvas.getBoundingClientRect().top
+    if (y < RULER_H) return
+    hold(Math.max(range.lo, Math.min(range.hi, pitchOf(y))))
+    keysCanvas.setPointerCapture(event.pointerId)
+  })
+  for (const type of ['pointerup', 'pointercancel'] as const) {
+    keysCanvas.addEventListener(type, release)
+    canvas.addEventListener(type, release)
+  }
+  keysCanvas.style.cursor = 'pointer'
+
   // ---------- playhead animation ----------
   let frame = 0
   function animate() {
@@ -320,8 +336,12 @@ export function createPianoRoll({ player, onCommit, preview }: PianoRollOptions)
       return
     }
     if (!editable) {
+      // Practising: hold a note to hear it for as long as you like, then sing it back.
       const hit = noteAt(x, y)
-      if (hit) preview(hit.note.pitch)
+      if (hit) {
+        hold(hit.note.pitch)
+        canvas.setPointerCapture(event.pointerId)
+      }
       return
     }
 

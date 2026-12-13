@@ -46,9 +46,24 @@ export function mountPrototype({ player, container, songList, loadSong }: Protot
     void Tone.start().then(() => previewSynth.triggerAttackRelease(Tone.Frequency(pitch, 'midi').toFrequency(), 0.18))
   }
 
+  // Held notes get their own synth with a full sustain, so a long press really sounds long.
+  const holdSynth = new Tone.Synth({
+    oscillator: { type: 'triangle' },
+    envelope: { attack: 0.01, decay: 0.1, sustain: 0.8, release: 0.3 },
+  }).toDestination()
+  holdSynth.volume.value = -10
+  function hold(pitch: number) {
+    void Tone.start().then(() => holdSynth.triggerAttack(Tone.Frequency(pitch, 'midi').toFrequency()))
+  }
+  function release() {
+    holdSynth.triggerRelease()
+  }
+
   const roll = createPianoRoll({
     player,
     preview,
+    hold,
+    release,
     onCommit(notes) {
       if (!current) return
       undoStack.push(current.notes)
