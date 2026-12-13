@@ -195,7 +195,6 @@ MIN_SWITCH_MS = 60.0
 # note, and the scoop must not decide which note it was.
 SCOOP_SKIP_SHARE = 0.3
 SCOOP_SKIP_MIN_FRAMES = 10  # notes shorter than this are too short to skip anything
-STABILITY_WINDOW_MS = 50.0  # short median before measuring slope, so jitter isn't "movement"
 
 
 
@@ -226,7 +225,10 @@ def _switch_points(raw: np.ndarray, decision: np.ndarray, dt: float) -> list[int
     finite = np.flatnonzero(np.isfinite(decision))
     if finite.size == 0:
         return []
-    current = round(decision[finite[0]] / CENTS_PER_SEMITONE)
+    # The first note comes from a full vibrato cycle of the raw curve: at the run's
+    # edge the decision median sees only half a window and leans toward one peak.
+    opening = raw[finite[0]:finite[0] + frames(VIBRATO_WINDOW_MS, dt)]
+    current = round(float(np.nanmedian(opening)) / CENTS_PER_SEMITONE)
     hold = frames(MIN_SWITCH_MS, dt)
     cuts: list[int] = []
     pending: tuple[int, int] | None = None  # (candidate note, first frame outside the band)
@@ -268,10 +270,12 @@ def _segment(raw: np.ndarray, a: int, b: int, offset: int, dt: float) -> Segment
     values = raw[a:b]
     if b - a >= SCOOP_SKIP_MIN_FRAMES:
         values = values[int(SCOOP_SKIP_SHARE * (b - a)):]
-    steady = sliding_median(values, frames(STABILITY_WINDOW_MS, dt))
-    rate = slope(steady, dt)
+    # Judge steadiness and centre on the vibrato-cycle median: on the raw curve only
+    # vibrato peaks look steady, and the median of two peaks can land on either.
+    centred = sliding_median(values, frames(VIBRATO_WINDOW_MS, dt))
+    rate = slope(centred, dt)
     # np.gradient reads only the neighbours, so a NaN frame can get a finite slope.
-    stable = values[np.isfinite(values) & np.isfinite(rate) & (np.abs(rate) < STABLE_SLOPE_CENTS_PER_S)]
+    stable = centred[np.isfinite(centred) & np.isfinite(rate) & (np.abs(rate) < STABLE_SLOPE_CENTS_PER_S)]
     if stable.size < 3:
         stable = values[np.isfinite(values)]
     centre = float(np.median(stable)) if stable.size else float(np.nanmedian(raw[a:b]))

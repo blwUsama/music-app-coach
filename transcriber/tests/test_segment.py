@@ -240,3 +240,11 @@ class OnsetTests(unittest.TestCase):
     def test_note_after_a_pitch_change_is_left_alone(self):
         notes = [segment.Segment(0, 40, 48, 0), segment.Segment(40, 100, 50, 0)]
         self.assertEqual(segment.onsets_from_loudness(notes, np.full(100, -20.0), DT)[1].first, 40)
+
+
+class VibratoPitchTests(unittest.TestCase):
+    def test_wide_vibrato_note_gets_its_centre_pitch(self):
+        for phase_shift in range(0, 20, 3):  # wherever the note starts in the cycle
+            cents = curve((None, phase_shift * DT), (64, 1.0), vibrato_cents=80)
+            found = [s.pitch for s in segment.quantize(cents, np.isfinite(cents), DT)]
+            self.assertEqual(found, [64], f"shift {phase_shift}")
