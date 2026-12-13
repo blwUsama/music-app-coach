@@ -102,6 +102,8 @@ against an earlier `--save`:
 | `tools/draft_manifest.py` | Guesses passes, mode and bars for unlabelled recordings into `takes/manifest.json` (all provisional; judged by the best of both engines so the labels don't favour one) |
 | `tools/review_sheet.py` | `takes/review/index.html`: listen to each pass, see its plot and both engines' scores, fix the manifest |
 | `tools/plot_take.py` | Debug plot: pitch curve, notes, fitted reference, loudness (`--engine pyin`) |
+| `tools/listen.py` | A/B by ear: your recording left, each engine's notes as tones right (`takes/listen/`) |
+| `tools/import_tony.py` | Notes annotated in Tony (CSV) → `.truth.json` for `score_truth.py` |
 | `tools/make_synthetic_set.py` | Renders 3 songs x 9 voice variants (vibrato, scoop, flat, legato, low, hum, ...) with exact truth into `takes/synthetic/` |
 | `tools/score_truth.py` | Scores synthetic takes against their truth: mir_eval note F-measure and absolute onset bias |
 
