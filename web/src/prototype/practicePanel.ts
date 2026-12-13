@@ -11,6 +11,7 @@ import { createMetronome } from './metronome'
 import { beatsPerBar } from './notes'
 import { startRecording, type Recording } from './recorder'
 import { drawTempoChart } from './tempoChart'
+import { createTakePlayback } from './takePlayback'
 import { prepareUpload, toWav } from './wav'
 
 const MAX_SECONDS = 60
@@ -114,6 +115,8 @@ export function createPracticePanel({ player, savedSong, onResult, lobbySession,
   root.querySelectorAll('select, input:not([type=file])').forEach((el) => el.addEventListener('change', saveSettings))
 
   const metronome = createMetronome()
+  const playback = createTakePlayback()
+  playback.onEnd(() => results.querySelectorAll('.listen button').forEach((b) => b.classList.remove('playing')))
   let take: { recording: Recording; beat0: number; stopAt: number; song: Song; rate: number; playTimer: number } | null = null
   let frame = 0
   let lastResult: CoachResult | null = null
@@ -231,6 +234,10 @@ export function createPracticePanel({ player, savedSong, onResult, lobbySession,
       }
       showMessage((result.played.length === 0 ? 'No notes were heard in that take. Try again closer to the mic.' : '') + standing)
       lastResult = result
+      // What the app heard, as sung: undo the hum-mode key shift and put latency back,
+      // so the notes line up with the recording.
+      const shift = result.keyShift ?? 0
+      playback.setTake(blob, result.played.map((p) => ({ pitch: p.pitch - shift, time: p.time + s.latencyMs / 1000, duration: p.duration })))
       renderResult(result, song)
       onResult(result, rate)
     } catch (error) {
@@ -274,6 +281,14 @@ export function createPracticePanel({ player, savedSong, onResult, lobbySession,
         </div>
         <button class="clear-result">Clear</button>
       </div>
+      <div class="listen proto-row">
+        <span class="muted">Check it by ear:</span>
+        <button data-listen="recording">▶ My recording</button>
+        <button data-listen="heard">▶ What the app heard</button>
+        <button data-listen="both">▶ Both together</button>
+        <button data-listen="song">▶ The song</button>
+        <button data-listen="stop">■ Stop</button>
+      </div>
       <h3>Bar by bar <span class="muted">— where it went wrong</span></h3>
       <ol class="bar-strip"></ol>
       <ul class="mistakes"></ul>
@@ -316,6 +331,21 @@ export function createPracticePanel({ player, savedSong, onResult, lobbySession,
     }
     if (tips.length === 0) tipList.remove()
     results.querySelector('.clear-result')!.addEventListener('click', clear)
+    results.querySelectorAll<HTMLButtonElement>('[data-listen]').forEach((button) =>
+      button.addEventListener('click', async () => {
+        const what = button.dataset.listen!
+        playback.stop()
+        player.stop()
+        if (what === 'stop') return
+        if (what === 'song') return void player.play(0)
+        button.classList.add('playing')
+        try {
+          await playback.play(what as 'recording' | 'heard' | 'both')
+        } catch (error) {
+          showMessage((error as Error).message, true)
+        }
+      }),
+    )
     drawTempoChart(results.querySelector('canvas')!, tempo)
   }
 
@@ -326,6 +356,7 @@ export function createPracticePanel({ player, savedSong, onResult, lobbySession,
   }
 
   function clear() {
+    playback.stop()
     lastResult = null
     results.hidden = true
     results.innerHTML = ''

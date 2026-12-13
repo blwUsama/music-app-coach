@@ -119,3 +119,7 @@ button.recording { background: var(--bad); border-color: var(--bad); color: #fff
 .leader.me .leader-name::after { content: ' (you)'; color: var(--muted); font-size: 12px; }
 .leader-rank { font-weight: 700; text-align: center; }
 .leader-score { font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* Listen back */
+.listen { gap: 6px; }
+.listen button.playing { outline: 2px solid var(--good); }
