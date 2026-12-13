@@ -70,7 +70,10 @@ def load_take(audio_path: Path, truth: dict) -> Take:
     audio = tracking.load(str(audio_path))
     family = modes.family(truth.get("mode", "auto"))
     if family == modes.AUTO:
-        family = modes.detect(audio, tracking.SAMPLE_RATE)
+        # Judge the stretch that was annotated: a take may hum first and whistle later.
+        sr = tracking.SAMPLE_RATE
+        start, end = truth.get("from_s", 0.0), truth.get("to_s", len(audio) / sr)
+        family = modes.detect(audio[int(start * sr):int(end * sr)], sr)
     CACHE.mkdir(parents=True, exist_ok=True)
     cached = CACHE / f"{audio_path.stem}-{family}.npz"
     if cached.exists():
