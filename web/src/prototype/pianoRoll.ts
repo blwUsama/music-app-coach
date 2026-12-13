@@ -61,6 +61,9 @@ export function createPianoRoll({ player, onCommit, preview, hold, release }: Pi
   let pxPerBeat = 48
   let range = { lo: 55, hi: 79 }
   let drag: Drag | null = null
+  /** While recording: the beat the singer should be on now (negative during the count-in). */
+  let guide: (() => number) | null = null
+  let guideBeat = -Infinity
   let lastDuration = 1
   let hint = ''
 
@@ -162,8 +165,11 @@ export function createPianoRoll({ player, onCommit, preview, hold, release }: Pi
       }
     }
 
-    // Target notes
-    notes.forEach((note, i) => drawNote(ctx, note, targetColor(i), note === selected, overlay ? targetEvents.get(i) : undefined))
+    // Target notes; while recording, the one to sing now lights up.
+    notes.forEach((note, i) => {
+      const now = guideBeat >= note.start && guideBeat < note.start + note.duration
+      drawNote(ctx, note, now ? C.good : targetColor(i), note === selected || now, overlay ? targetEvents.get(i) : undefined, now)
+    })
 
     // Played notes (coach overlay): thin bars in the middle of the row
     if (overlay) {
@@ -194,13 +200,13 @@ export function createPianoRoll({ player, onCommit, preview, hold, release }: Pi
     return C.good
   }
 
-  function drawNote(ctx: CanvasRenderingContext2D, note: SongNote, fill: string, isSelected: boolean, event?: CoachEvent) {
+  function drawNote(ctx: CanvasRenderingContext2D, note: SongNote, fill: string, isSelected: boolean, event?: CoachEvent, active = false) {
     const x = xOf(note.start) + 1
     const y = yOf(note.pitch) + 1
     const w = Math.max(4, xOf(note.duration) - 2)
     const h = Math.max(3, rowH() - 2)
     const missed = event?.type === 'missed'
-    ctx.globalAlpha = overlay ? 0.55 : 0.35 + note.velocity * 0.65
+    ctx.globalAlpha = active ? 1 : overlay ? 0.55 : 0.35 + note.velocity * 0.65
     ctx.fillStyle = fill
     if (!missed) roundRect(ctx, x, y, w, h, 3, true)
     ctx.globalAlpha = 1
@@ -225,6 +231,13 @@ export function createPianoRoll({ player, onCommit, preview, hold, release }: Pi
   }
 
   function drawPlayhead(ctx: CanvasRenderingContext2D) {
+    if (guide) {
+      // Guide line while recording: parked at the start during the count-in, then it moves.
+      const x = xOf(Math.max(0, guideBeat))
+      ctx.fillStyle = guideBeat < 0 ? C.warn : C.good
+      ctx.fillRect(Math.round(x) - 1, 0, 3, HEIGHT)
+      return
+    }
     if (player.state !== 'playing') return
     const x = xOf(player.currentBeat())
     ctx.fillStyle = C.text
@@ -273,6 +286,17 @@ export function createPianoRoll({ player, onCommit, preview, hold, release }: Pi
     }
     if (player.state === 'playing') frame = requestAnimationFrame(animate)
   }
+  function animateGuide() {
+    if (!guide) return
+    guideBeat = guide()
+    draw()
+    const x = xOf(Math.max(0, guideBeat))
+    if (x > scroller.scrollLeft + scroller.clientWidth * 0.8 || x < scroller.scrollLeft) {
+      scroller.scrollLeft = Math.max(0, x - scroller.clientWidth * 0.2)
+    }
+    frame = requestAnimationFrame(animateGuide)
+  }
+
   player.onStateChange((state) => {
     cancelAnimationFrame(frame)
     if (state === 'playing') frame = requestAnimationFrame(animate)
@@ -481,6 +505,17 @@ export function createPianoRoll({ player, onCommit, preview, hold, release }: Pi
       }
       recomputeRange()
       draw()
+    },
+
+    /** Shows where to sing while recording: a moving line and the current note lit up. Null to stop. */
+    setGuide(beatNow: (() => number) | null) {
+      cancelAnimationFrame(frame)
+      guide = beatNow
+      guideBeat = -Infinity
+      if (guide) {
+        scroller.scrollLeft = 0
+        frame = requestAnimationFrame(animateGuide)
+      } else draw()
     },
 
     get hasOverlay() {

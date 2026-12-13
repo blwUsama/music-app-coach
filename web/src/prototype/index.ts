@@ -157,6 +157,7 @@ export function mountPrototype({ player, container, songList, loadSong }: Protot
     // The lobby panel is created below; these run only after a take, long after both exist.
     lobbySession: () => lobby.session(),
     onLobby: (next) => lobby.update(next),
+    onGuide: (beatNow) => roll.setGuide(beatNow),
   })
 
   const hum = createHumPanel(async (song) => {

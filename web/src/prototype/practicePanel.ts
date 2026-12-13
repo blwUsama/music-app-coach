@@ -2,7 +2,7 @@
 import * as Tone from 'tone'
 import type { Song } from '../api/types'
 import type { Player } from '../audio/player'
-import { beatToSeconds } from '../audio/tempo'
+import { beatToSeconds, secondsToBeat } from '../audio/tempo'
 import { coachTake, type CoachMode, type CoachResult } from './api'
 import { barCells, mistakes } from './coachView'
 import { submitLobbyTake, type Lobby } from './lobbyApi'
@@ -41,9 +41,11 @@ export interface PracticePanelOptions {
   /** The hum-off lobby takes count in, if the player joined one. */
   lobbySession?(): LobbySession | null
   onLobby?(lobby: Lobby): void
+  /** While recording: a function giving the beat to sing now; null when the take ends. */
+  onGuide?(beatNow: (() => number) | null): void
 }
 
-export function createPracticePanel({ player, savedSong, onResult, lobbySession, onLobby }: PracticePanelOptions) {
+export function createPracticePanel({ player, savedSong, onResult, lobbySession, onLobby, onGuide }: PracticePanelOptions) {
   const settings = loadSettings()
   const root = document.createElement('div')
   root.className = 'proto-panel practice-panel'
@@ -157,6 +159,11 @@ export function createPracticePanel({ player, savedSong, onResult, lobbySession,
       playTimer = window.setTimeout(() => void player.play(0), Math.max(0, beat0 - performance.now() - lookAheadMs))
     }
     take = { recording, beat0, stopAt, song, rate, playTimer }
+    onGuide?.(() => {
+      const seconds = (performance.now() - beat0) / 1000
+      // Count-in: beats still to go, as a negative number; then the song's own tempo map.
+      return seconds < 0 ? seconds / secondsPerBeat : secondsToBeat(seconds, song.tempoChanges, rate)
+    })
     if (beat0 + songMs > recording.startedAt + MAX_SECONDS * 1000) {
       showMessage(`Takes are limited to ${MAX_SECONDS} s – the recording will stop before the end of the song.`)
     }
@@ -183,6 +190,7 @@ export function createPracticePanel({ player, savedSong, onResult, lobbySession,
 
   function reset() {
     cancelAnimationFrame(frame)
+    onGuide?.(null)
     metronome.stop()
     if (take) window.clearTimeout(take.playTimer)
     player.stop()
