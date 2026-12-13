@@ -514,7 +514,8 @@ def transcribe(track, min_note_ms: float, version: str = "v1") -> TakeNotes:
     segments = fold_octave_notes(segments, track.dt)
     min_frames = frames(min_note_ms, track.dt)
     segments = _merge_same_pitch(absorb_short(segments, min_frames))
-    segments = split_at_dips(segments, corrected, track.rms_db, track.dt, min_frames)
+    dip_db = track.dip_db if getattr(track, "dip_db", None) is not None else track.rms_db
+    segments = split_at_dips(segments, corrected, dip_db, track.dt, min_frames)
     segments = onsets_from_loudness(segments, track.rms_db, track.dt)
     sure = [confidence(corrected[s.first:s.end], track.voiced_prob[s.first:s.end]) for s in segments]
     return TakeNotes(segments, offset, sure)
