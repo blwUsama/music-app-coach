@@ -21,8 +21,8 @@ All files are in `transcriber/takes/inbox/`.
 | # | File | What to annotate |
 |---|---|---|
 | 1 | `20261213-055232-528.wav` | Tonight's 44 s hum: the whole file |
-| 2 | `20261130-171343-286.wav` | A sung pass: the whole file |
-| 3 | `20261130-164241-034.wav` | Only the whistled part, from about 33 s to the end |
+| 2 | `20261212-171343-286.wav` | A sung pass: the whole file |
+| 3 | `20261212-164241-034.wav` | Only the whistled part, from about 33 s to the end |
 | 4 (optional) | A new recording of you humming "da-da-da" through the first bars of Beat It | The whole file (the hard case: repeated notes) |
 
 For the 4th, record it through the app with the transcriber running (it saves into
