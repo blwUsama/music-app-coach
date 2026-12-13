@@ -1,6 +1,12 @@
-"""Score synthetic takes against their exact truth (written by make_take.py).
+"""Score takes against their exact truth: synthetic (make_take.py) or annotated (Tony).
 
-  .venv/Scripts/python tools/score_truth.py takes/synthetic/*.wav --engine pyin
+  .venv/Scripts/python tools/score_truth.py takes/synthetic/*.wav --engines basic-pitch,pyin
+  .venv/Scripts/python tools/score_truth.py takes/truth/*.truth.json --engines basic-pitch,pyin
+
+A .wav is scored against the .truth.json next to it; a .truth.json (from
+import_tony.py) against the recording of the same name in --audio-dir. When the
+truth covers only part of a take (from_s..to_s), only notes heard in that stretch
+count.
 
 Unlike compare_take.py, nothing is fitted: no key shift, no tempo fit. So it
 measures what recorded takes can't, above all the absolute onset bias (a
@@ -24,6 +30,28 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 ONSET_TOLERANCE_S = 0.05  # mir_eval's standard
 PITCH_TOLERANCE_CENTS = 50.0
 MATCH_WINDOW_S = 0.15  # for onset bias: pair a truth note with a heard note this close
+# Heard notes this far outside the annotated stretch are ignored; inside the margin
+# they count, so a note the annotator started a little late isn't lost.
+STRETCH_MARGIN_S = 0.3
+AUDIO_SUFFIXES = (".wav", ".flac", ".ogg", ".mp3")
+
+
+def resolve(take: str, audio_dir: Path) -> tuple[Path, Path]:
+    """(audio, truth) for a take given as audio or as a truth file."""
+    path = Path(take)
+    if path.name.endswith(".truth.json"):
+        stem = path.name[: -len(".truth.json")]
+        for suffix in AUDIO_SUFFIXES:
+            if (audio_dir / f"{stem}{suffix}").exists():
+                return audio_dir / f"{stem}{suffix}", path
+        raise FileNotFoundError(f"no recording named {stem} in {audio_dir}")
+    return path, path.with_suffix(".truth.json")
+
+
+def in_stretch(heard: list, truth: dict) -> list:
+    start = truth.get("from_s", float("-inf")) - STRETCH_MARGIN_S
+    end = truth.get("to_s", float("inf")) + STRETCH_MARGIN_S
+    return [h for h in heard if start <= h.start < end]
 
 
 def midi_to_hz(midi) -> np.ndarray:
@@ -62,41 +90,59 @@ def score(truth: list[dict], heard: list) -> dict:
     }
 
 
+def _fmt(v) -> str:
+    return "-" if v is None else str(v)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("takes", nargs="+", help="audio rendered by make_take.py, next to its .truth.json")
-    parser.add_argument("--engine", default="basic-pitch")
+    parser.add_argument("takes", nargs="+", help="audio next to its .truth.json, or .truth.json files")
+    parser.add_argument("--engines", default="basic-pitch", help="comma-separated, scored side by side")
+    parser.add_argument("--engine", help="one engine (same as --engines with one name)")
     parser.add_argument("--segmenter", default="v1")
     parser.add_argument("--mode", default="auto")
     parser.add_argument("--min-note-ms", type=float, default=120)
+    parser.add_argument("--audio-dir", default=str(Path(__file__).resolve().parent.parent / "takes" / "inbox"),
+                        help="where recordings named after .truth.json files are")
+    parser.add_argument("--save", help="write every row as JSON here")
     args = parser.parse_args()
 
     import pipeline
     import soundfile
 
-    settings = pipeline.Settings(engine=args.engine, segmenter=args.segmenter, mode=args.mode,
-                                 min_note_ms=args.min_note_ms)
+    engines = [args.engine] if args.engine else args.engines.split(",")
     model = None
-    if args.engine == pipeline.BASIC_PITCH:
+    if pipeline.BASIC_PITCH in engines:
         from basic_pitch import ICASSP_2022_MODEL_PATH
         from basic_pitch.inference import Model
 
         model = Model(ICASSP_2022_MODEL_PATH)
-    print(f"{'take':28} {'truth':>5} {'heard':>5} {'F(on)':>6} {'F(on+off)':>9} {'bias':>6} {'mean':>6} {'spread':>6}")
-    rows = []
-    for take in args.takes:
-        path = Path(take)
-        truth = json.loads(path.with_suffix(".truth.json").read_text(encoding="utf-8"))
-        result = pipeline.transcribe(str(path), model, soundfile.info(str(path)).duration, settings)
-        row = score(truth["notes"], result.notes)
-        rows.append(row)
-        fmt = lambda v: "-" if v is None else v
-        print(f"{path.stem[:28]:28} {row['truth']:5d} {row['heard']:5d} {row['f_onset']:6.2f} {row['f_onset_offset']:9.2f} "
-              f"{fmt(row['onset_bias_ms']):>6} {fmt(row['onset_mean_ms']):>6} {fmt(row['onset_spread_ms']):>6}")
-    if len(rows) > 1:
-        print(f"{'median':28} {'':5} {'':5} {statistics.median(r['f_onset'] for r in rows):6.2f} "
-              f"{statistics.median(r['f_onset_offset'] for r in rows):9.2f} "
-              f"{statistics.median(r['onset_bias_ms'] for r in rows if r['onset_bias_ms'] is not None):>6}")
+    takes = [resolve(t, Path(args.audio_dir)) for t in args.takes]
+    saved = {}
+    for engine in engines:
+        settings = pipeline.Settings(engine=engine, segmenter=args.segmenter, mode=args.mode,
+                                     min_note_ms=args.min_note_ms)
+        print(f"\n{engine}")
+        print(f"{'take':28} {'truth':>5} {'heard':>5} {'F(on)':>6} {'F(on+off)':>9} {'bias':>6} {'mean':>6} {'spread':>6}")
+        rows = []
+        for audio, truth_path in takes:
+            truth = json.loads(truth_path.read_text(encoding="utf-8"))
+            result = pipeline.transcribe(str(audio), model, soundfile.info(str(audio)).duration, settings)
+            row = score(truth["notes"], in_stretch(result.notes, truth))
+            rows.append(row)
+            saved[f"{engine}|{audio.stem}"] = row
+            print(f"{audio.stem[:28]:28} {row['truth']:5d} {row['heard']:5d} {row['f_onset']:6.2f} "
+                  f"{row['f_onset_offset']:9.2f} {_fmt(row['onset_bias_ms']):>6} {_fmt(row['onset_mean_ms']):>6} "
+                  f"{_fmt(row['onset_spread_ms']):>6}")
+        if len(rows) > 1:
+            biases = [r["onset_bias_ms"] for r in rows if r["onset_bias_ms"] is not None]
+            print(f"{'median':28} {'':5} {'':5} {statistics.median(r['f_onset'] for r in rows):6.2f} "
+                  f"{statistics.median(r['f_onset_offset'] for r in rows):9.2f} "
+                  f"{_fmt(statistics.median(biases) if biases else None):>6}")
+    if args.save:
+        Path(args.save).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.save).write_text(json.dumps(saved, indent=1), encoding="utf-8")
+        print(f"saved {args.save}")
 
 
 if __name__ == "__main__":
