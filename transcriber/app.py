@@ -8,6 +8,7 @@ import os
 
 os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")  # silence TensorFlow start-up noise
 
+import importlib.util
 import json
 import logging
 import tempfile
@@ -87,6 +88,8 @@ async def transcribe(
 ):
     if engine not in pipeline.ENGINES:
         raise HTTPException(400, f"Unknown engine '{engine}'. Use one of: {', '.join(pipeline.ENGINES)}.")
+    if engine == pipeline.CREPE and importlib.util.find_spec("torchcrepe") is None:
+        raise HTTPException(400, "The crepe engine needs torchcrepe: pip install -r requirements-crepe.txt.")
     import modes
 
     if mode.lower() not in modes.ALIASES:
