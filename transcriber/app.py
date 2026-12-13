@@ -33,9 +33,12 @@ SUPPORTED = {".wav", ".mp3", ".ogg", ".flac"}
 # tools/compare_take.py. Off unless set (scripts/dev.ps1 sets it to takes/inbox).
 KEEP_DIR = os.environ.get("TRANSCRIBER_KEEP_DIR")
 
-# Which pipeline answers requests that don't name one (pipeline.ENGINES). The old
-# engine stays the default until the new one beats it on the scored takes.
+# Which pipeline answers requests that don't name one (pipeline.ENGINES).
 DEFAULT_ENGINE = os.environ.get("TRANSCRIBER_ENGINE", pipeline.PYIN)
+# pyin's tuning correction: one offset per take ("global") or following the singer's
+# drift ("follow"), until annotated takes show which is right for real voices.
+DEFAULT_TUNING = os.environ.get("TRANSCRIBER_TUNING", pipeline.Settings.tuning)
+TUNINGS = ("global", "follow")
 
 _model = None
 
@@ -75,7 +78,7 @@ app = FastAPI(title="Hackstage transcriber", lifespan=lifespan)
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "model": _model is not None, "defaultEngine": DEFAULT_ENGINE}
+    return {"status": "ok", "model": _model is not None, "defaultEngine": DEFAULT_ENGINE, "defaultTuning": DEFAULT_TUNING}
 
 
 @app.post("/transcribe")
@@ -85,7 +88,10 @@ async def transcribe(
     min_note_ms: float = Form(pipeline.Settings.min_note_ms),
     engine: str = Form(DEFAULT_ENGINE),
     mode: str = Form("auto"),
+    tuning: str = Form(DEFAULT_TUNING),
 ):
+    if tuning not in TUNINGS:
+        raise HTTPException(400, f"Unknown tuning '{tuning}'. Use one of: {', '.join(TUNINGS)}.")
     if engine not in pipeline.ENGINES:
         raise HTTPException(400, f"Unknown engine '{engine}'. Use one of: {', '.join(pipeline.ENGINES)}.")
     if engine == pipeline.CREPE and importlib.util.find_spec("torchcrepe") is None:
@@ -116,7 +122,7 @@ async def transcribe(
             raise HTTPException(400, f"Recordings must be at most {MAX_SECONDS} seconds.")
 
         started = time.perf_counter()
-        settings = pipeline.Settings(min_note_ms=min_note_ms, engine=engine, mode=mode)
+        settings = pipeline.Settings(min_note_ms=min_note_ms, engine=engine, mode=mode, tuning=tuning)
         transcription = pipeline.transcribe(str(path), _model, duration, settings, monophonic=monophonic)
         log.warning("Transcribed %.1f s of audio in %.1f s (%s)",
                     duration, time.perf_counter() - started, transcription.method)

@@ -30,7 +30,7 @@ because TensorFlow's first prediction is ~20 s slower than the rest.
 | Route | |
 |---|---|
 | `GET /health` | `{ "status": "ok", "model": true }` |
-| `POST /transcribe` | multipart `file` (WAV/MP3/OGG/FLAC, ≤ 20 MB, ≤ 60 s), `monophonic` (default true), `min_note_ms` (default 120), `engine` (`basic-pitch` or `pyin`; default from `TRANSCRIBER_ENGINE`, else `pyin`), `mode` (`hum`, `sing`, `whistle` or `auto`; pyin only) → `{ "played": [...], "durationSeconds": n }` |
+| `POST /transcribe` | multipart `file` (WAV/MP3/OGG/FLAC, ≤ 20 MB, ≤ 60 s), `monophonic` (default true), `min_note_ms` (default 120), `engine` (`basic-pitch` or `pyin`; default from `TRANSCRIBER_ENGINE`, else `pyin`), `mode` (`hum`, `sing`, `whistle` or `auto`; pyin only), `tuning` (`global` or `follow` the singer's drift; default from `TRANSCRIBER_TUNING`, else `global`) → `{ "played": [...], "durationSeconds": n }` |
 
 With `engine=pyin` each played note also carries `centsOff` (how far from the
 rounded pitch, after the take's tuning offset; −30 = 30 cents flat) and
