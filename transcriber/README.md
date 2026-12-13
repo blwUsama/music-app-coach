@@ -30,7 +30,7 @@ because TensorFlow's first prediction is ~20 s slower than the rest.
 | Route | |
 |---|---|
 | `GET /health` | `{ "status": "ok", "model": true }` |
-| `POST /transcribe` | multipart `file` (WAV/MP3/OGG/FLAC, ≤ 20 MB, ≤ 60 s), `monophonic` (default true), `min_note_ms` (default 120), `engine` (`basic-pitch` or `pyin`; default from `TRANSCRIBER_ENGINE`, else `basic-pitch`), `mode` (`hum`, `sing`, `whistle` or `auto`; pyin only) → `{ "played": [...], "durationSeconds": n }` |
+| `POST /transcribe` | multipart `file` (WAV/MP3/OGG/FLAC, ≤ 20 MB, ≤ 60 s), `monophonic` (default true), `min_note_ms` (default 120), `engine` (`basic-pitch` or `pyin`; default from `TRANSCRIBER_ENGINE`, else `pyin`), `mode` (`hum`, `sing`, `whistle` or `auto`; pyin only) → `{ "played": [...], "durationSeconds": n }` |
 
 With `engine=pyin` each played note also carries `centsOff` (how far from the
 rounded pitch, after the take's tuning offset; −30 = 30 cents flat) and
@@ -111,8 +111,8 @@ against an earlier `--save`:
 .venv/Scripts/python tools/score_truth.py takes/synthetic/*.wav --engine pyin
 ```
 
-Engines: `basic-pitch` (v0, the default), `pyin` (pYIN + `segment.py`), `crepe`
+Engines: `pyin` (pYIN + `segment.py`, the default), `basic-pitch` (v0), `crepe`
 (torchcrepe tiny + `segment.py`, optional: `requirements-crepe.txt`).
 Segmenters for pyin/crepe: `v1` (hysteresis quantizer, default), `v2` (optimal
-piecewise-constant fit), `hold` (v0's whistle segmenter). Switch the service with
-`TRANSCRIBER_ENGINE=pyin`; nothing else changes.
+piecewise-constant fit), `hold` (v0's whistle segmenter). Switch the service back to
+v0 with `TRANSCRIBER_ENGINE=basic-pitch`; nothing else changes.

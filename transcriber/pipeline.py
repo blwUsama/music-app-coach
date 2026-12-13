@@ -36,7 +36,7 @@ class Settings:
     min_frequency_hz: float | None = 60  # below any voice or instrument we expect; drops rumble
     max_frequency_hz: float | None = None
     whistle_pyin: bool = True
-    engine: str = BASIC_PITCH
+    engine: str = PYIN  # basic-pitch is v0, kept selectable
     mode: str = "auto"  # hum, sing, whistle or auto (pyin engine only)
     segmenter: str = V1  # pyin engine only
 

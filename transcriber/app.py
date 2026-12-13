@@ -35,7 +35,7 @@ KEEP_DIR = os.environ.get("TRANSCRIBER_KEEP_DIR")
 
 # Which pipeline answers requests that don't name one (pipeline.ENGINES). The old
 # engine stays the default until the new one beats it on the scored takes.
-DEFAULT_ENGINE = os.environ.get("TRANSCRIBER_ENGINE", pipeline.BASIC_PITCH)
+DEFAULT_ENGINE = os.environ.get("TRANSCRIBER_ENGINE", pipeline.PYIN)
 
 _model = None
 

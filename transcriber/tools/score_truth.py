@@ -97,7 +97,7 @@ def _fmt(v) -> str:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("takes", nargs="+", help="audio next to its .truth.json, or .truth.json files")
-    parser.add_argument("--engines", default="basic-pitch", help="comma-separated, scored side by side")
+    parser.add_argument("--engines", default="basic-pitch,pyin", help="comma-separated, scored side by side")
     parser.add_argument("--engine", help="one engine (same as --engines with one name)")
     parser.add_argument("--segmenter", default="v1")
     parser.add_argument("--mode", default="auto")

@@ -147,7 +147,7 @@ Response `200` (or `201` when saved):
 }
 ```
 
-When the transcriber runs its pyin engine (`TRANSCRIBER_ENGINE=pyin`), each
+When the transcriber runs its pyin engine (the default since v1), each
 played note may also carry `centsOff` (how far it sat from `pitch` after the
 take's tuning offset; −30 = 30 cents flat) and `confidence` (0–1), and the
 response carries `tuningOffsetCents` (the whole take sang this far off the
