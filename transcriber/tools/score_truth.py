@@ -30,6 +30,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 ONSET_TOLERANCE_S = 0.05  # mir_eval's standard
 PITCH_TOLERANCE_CENTS = 50.0
 MATCH_WINDOW_S = 0.15  # for onset bias: pair a truth note with a heard note this close
+# F(key): the best F over whole-take shifts. A singer who drifts more than a semitone
+# is ambiguous (60 sung 90 cents flat sounds like 59 sung 10 sharp), and a coach for
+# humming cares about the melody, not the key it lands in.
+KEY_SHIFTS = range(-2, 3)
 # Heard notes this far outside the annotated stretch are ignored; inside the margin
 # they count, so a note the annotator started a little late isn't lost.
 STRETCH_MARGIN_S = 0.3
@@ -73,6 +77,13 @@ def score(truth: list[dict], heard: list) -> dict:
     kw = dict(onset_tolerance=ONSET_TOLERANCE_S, pitch_tolerance=PITCH_TOLERANCE_CENTS)
     _, _, f_onset, _ = mir_eval.transcription.precision_recall_f1_overlap(
         ref_intervals, ref_grid, est_intervals, est_pitches, offset_ratio=None, **kw)
+    f_key, key_shift = f_onset, 0
+    if heard:
+        for shift in KEY_SHIFTS:
+            _, _, f, _ = mir_eval.transcription.precision_recall_f1_overlap(
+                ref_intervals, ref_grid, est_intervals, est_pitches * 2 ** (shift / 12), offset_ratio=None, **kw)
+            if f > f_key + 1e-9:
+                f_key, key_shift = f, shift
     _, _, f_offset, _ = mir_eval.transcription.precision_recall_f1_overlap(
         ref_intervals, ref_grid, est_intervals, est_pitches, **kw)
     errors = []
@@ -83,6 +94,7 @@ def score(truth: list[dict], heard: list) -> dict:
     return {
         "truth": len(truth), "heard": len(heard),
         "f_onset": round(f_onset, 3), "f_onset_offset": round(f_offset, 3),
+        "f_key": round(f_key, 3), "key_shift": key_shift,
         "onset_bias_ms": round(statistics.median(errors), 1) if errors else None,
         "onset_mean_ms": round(statistics.fmean(errors), 1) if errors else None,
         "onset_spread_ms": round(statistics.pstdev(errors), 1) if len(errors) > 1 else None,
@@ -100,6 +112,7 @@ def main() -> None:
     parser.add_argument("--engines", default="basic-pitch,pyin", help="comma-separated, scored side by side")
     parser.add_argument("--engine", help="one engine (same as --engines with one name)")
     parser.add_argument("--segmenter", default="v1")
+    parser.add_argument("--tuning", default="global", help="global or follow (the singer's drift)")
     parser.add_argument("--mode", default="auto")
     parser.add_argument("--min-note-ms", type=float, default=120)
     parser.add_argument("--audio-dir", default=str(Path(__file__).resolve().parent.parent / "takes" / "inbox"),
@@ -120,10 +133,10 @@ def main() -> None:
     takes = [resolve(t, Path(args.audio_dir)) for t in args.takes]
     saved = {}
     for engine in engines:
-        settings = pipeline.Settings(engine=engine, segmenter=args.segmenter, mode=args.mode,
+        settings = pipeline.Settings(engine=engine, segmenter=args.segmenter, mode=args.mode, tuning=args.tuning,
                                      min_note_ms=args.min_note_ms)
         print(f"\n{engine}")
-        print(f"{'take':28} {'truth':>5} {'heard':>5} {'F(on)':>6} {'F(on+off)':>9} {'bias':>6} {'mean':>6} {'spread':>6}")
+        print(f"{'take':28} {'truth':>5} {'heard':>5} {'F(on)':>6} {'F(key)':>6} {'F(on+off)':>9} {'bias':>6} {'mean':>6} {'spread':>6}")
         rows = []
         for audio, truth_path in takes:
             truth = json.loads(truth_path.read_text(encoding="utf-8"))
@@ -132,11 +145,12 @@ def main() -> None:
             rows.append(row)
             saved[f"{engine}|{audio.stem}"] = row
             print(f"{audio.stem[:28]:28} {row['truth']:5d} {row['heard']:5d} {row['f_onset']:6.2f} "
-                  f"{row['f_onset_offset']:9.2f} {_fmt(row['onset_bias_ms']):>6} {_fmt(row['onset_mean_ms']):>6} "
+                  f"{row['f_key']:6.2f} {row['f_onset_offset']:9.2f} {_fmt(row['onset_bias_ms']):>6} {_fmt(row['onset_mean_ms']):>6} "
                   f"{_fmt(row['onset_spread_ms']):>6}")
         if len(rows) > 1:
             biases = [r["onset_bias_ms"] for r in rows if r["onset_bias_ms"] is not None]
             print(f"{'median':28} {'':5} {'':5} {statistics.median(r['f_onset'] for r in rows):6.2f} "
+                  f"{statistics.median(r['f_key'] for r in rows):6.2f} "
                   f"{statistics.median(r['f_onset_offset'] for r in rows):9.2f} "
                   f"{_fmt(round(statistics.median(biases), 1) if biases else None):>6}")
     if args.save:

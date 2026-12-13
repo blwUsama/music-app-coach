@@ -23,3 +23,14 @@ class ScoreTruthTests(unittest.TestCase):
         heard = [SimpleNamespace(start=t) for t in (1.0, 32.8, 40.0, 49.0)]
         kept = in_stretch(heard, {"from_s": 33.0, "to_s": 48.5})
         self.assertEqual([h.start for h in kept], [32.8, 40.0])
+
+
+class KeyShiftTests(unittest.TestCase):
+    def test_whole_take_a_semitone_low_scores_full_marks_in_key_view(self):
+        from tools.score_truth import score
+
+        truth = [{"pitch": 60 + k, "start": k * 0.5, "end": k * 0.5 + 0.4} for k in range(6)]
+        heard = [SimpleNamespace(pitch=n["pitch"] - 1, start=n["start"], end=n["end"]) for n in truth]
+        row = score(truth, heard)
+        self.assertEqual(row["f_onset"], 0)
+        self.assertEqual((row["f_key"], row["key_shift"]), (1.0, 1))
