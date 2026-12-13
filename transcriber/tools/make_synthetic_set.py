@@ -28,6 +28,9 @@ VARIANTS = {
     "da-da": ["--voice", "--legato", "--syllable", "da", "--transpose", "-12", "--vibrato", "20"],
     # Held notes whose loudness pulses with a wide vibrato: must not be split.
     "vibrato-tremolo": ["--voice", "--vibrato", "60", "--tremolo", "8", "--transpose", "-12"],
+    # A slow slide (4 semitones, 300 ms) into each phrase, as hums often start.
+    "slide-in": ["--voice", "--hum", "--transpose", "-12", "--vibrato", "20", "--scoop", "400", "--scoop-ms", "300",
+                 "--scoop-after-rests"],
 }
 
 

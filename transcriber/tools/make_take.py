@@ -60,7 +60,8 @@ BURST_GAIN = 0.05
 def render_voice(events: list[tuple[int, float, float, float]], total_s: float, vibrato_cents: float,
                  scoop_cents: float, detune_cents: float, legato: bool, hum: bool,
                  repeat_dip_db: float = REPEAT_DIP_DB, repeat_dip_s: float = REPEAT_DIP_S,
-                 repeat_dip_cents: float = 0.0, syllable: bool = False, tremolo_db: float = 0.0) -> np.ndarray:
+                 repeat_dip_cents: float = 0.0, syllable: bool = False, tremolo_db: float = 0.0,
+                 scoop_s: float = SCOOP_S, scoop_after_rest_only: bool = False) -> np.ndarray:
     """events: (midi, start_s, end_s, velocity). Pitch and loudness are drawn as
     curves first and turned into sound once, so glides and vibrato are smooth.
 
@@ -68,6 +69,8 @@ def render_voice(events: list[tuple[int, float, float, float]], total_s: float, 
     length, and a pitch sag (a real "hm-hm" often droops a little between notes).
     tremolo_db: loudness swing (peak to peak) in step with the vibrato, as real voices
     have; a dip detector must not cut a held note at every vibrato cycle.
+    scoop_s / scoop_after_rest_only: how long a scoop takes, and whether only notes
+    after a rest get one (people slide into a phrase, rarely into every note).
     """
     n = int(total_s * SAMPLE_RATE)
     t = np.arange(n) / SAMPLE_RATE
@@ -81,9 +84,10 @@ def render_voice(events: list[tuple[int, float, float, float]], total_s: float, 
         local = t[a:b] - start
         target = midi * 100.0 + detune_cents
         curve = np.full(b - a, target)
-        if scoop_cents:
-            ramp = local < SCOOP_S
-            curve[ramp] -= scoop_cents * (1 - local[ramp] / SCOOP_S)
+        after_rest = i == 0 or events[i - 1][2] < start - 1e-6
+        if scoop_cents and (after_rest or not scoop_after_rest_only):
+            ramp = local < scoop_s
+            curve[ramp] -= scoop_cents * (1 - local[ramp] / scoop_s)
         if vibrato_cents:
             depth = np.clip((local - VIBRATO_ONSET_S) / VIBRATO_ONSET_S, 0, 1) * vibrato_cents
             curve += depth * np.sin(2 * np.pi * VIBRATO_HZ * local)
@@ -147,6 +151,8 @@ def main() -> None:
     voice.add_argument("--repeat-dip-cents", type=float, default=0, help="legato repeats: pitch sag into the note")
     voice.add_argument("--syllable", choices=["da"], help='start every note with a consonant ("da-da-da")')
     voice.add_argument("--tremolo", type=float, default=0, help="loudness swing with the vibrato, dB peak to peak")
+    voice.add_argument("--scoop-ms", type=float, default=SCOOP_S * 1000, help="how long each scoop takes")
+    voice.add_argument("--scoop-after-rests", action="store_true", help="scoop only into notes that follow a rest")
     args = parser.parse_args()
 
     notes = sorted(pretty_midi.PrettyMIDI(args.midi).instruments[0].notes, key=lambda n: n.start)
@@ -172,7 +178,7 @@ def main() -> None:
     if args.voice:
         audio = render_voice(events, total, args.vibrato, args.scoop, args.detune, args.legato, args.hum,
                              args.repeat_dip_db, args.repeat_dip_ms / 1000, args.repeat_dip_cents,
-                             args.syllable == "da", args.tremolo)
+                             args.syllable == "da", args.tremolo, args.scoop_ms / 1000, args.scoop_after_rests)
 
     truth = Path(args.out).with_suffix(".truth.json")
     truth.write_text(json.dumps({"detune_cents": args.detune if args.voice else 0, "notes": [
