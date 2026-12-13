@@ -3,7 +3,13 @@ using System.Text.Json.Serialization;
 namespace Hackstage.Api.Coach;
 
 /// <summary>A note heard in a recording. Times in seconds from the start of the recording.</summary>
-public sealed record PlayedNote(int Pitch, double Time, double Duration, double Velocity);
+/// <param name="CentsOff">How far the note sat from <paramref name="Pitch"/>, after the take's tuning offset
+/// (−30 = 30 cents flat). Only the transcriber's pyin engine measures it; null otherwise.</param>
+/// <param name="Confidence">0–1: how sure the transcriber is the note is real and steady. Null when not measured.</param>
+public sealed record PlayedNote(
+    int Pitch, double Time, double Duration, double Velocity,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? CentsOff = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Confidence = null);
 
 [JsonConverter(typeof(JsonStringEnumConverter<CoachMode>))]
 public enum CoachMode

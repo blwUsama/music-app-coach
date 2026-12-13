@@ -39,6 +39,47 @@ public sealed class TranscriptionEndpointTests : IDisposable
     }
 
     [Fact]
+    public async Task Cents_confidence_and_tuning_offset_pass_through_when_measured()
+    {
+        _factory.Transcriber.Notes = [new PlayedNote(60, 0, 0.5, 0.8, CentsOff: -12.5, Confidence: 0.9),
+                                      new PlayedNote(62, 0.5, 0.5, 0.8)];
+        _factory.Transcriber.TuningOffsetCents = -30;
+
+        var response = await _client.PostAsync("/transcribe", Form(("save", "false")));
+        var json = await response.Content.ReadFromJsonAsync<JsonElement>();
+
+        var played = json.GetProperty("played");
+        Assert.Equal(-12.5, played[0].GetProperty("centsOff").GetDouble());
+        Assert.Equal(0.9, played[0].GetProperty("confidence").GetDouble());
+        Assert.False(played[1].TryGetProperty("centsOff", out _)); // not measured: left out, not null
+        Assert.Equal(-30, json.GetProperty("tuningOffsetCents").GetDouble());
+    }
+
+    [Fact]
+    public async Task Tuning_offset_is_left_out_when_not_measured()
+    {
+        _factory.Transcriber.Notes = [new PlayedNote(60, 0, 0.5, 0.8)];
+
+        var json = await (await _client.PostAsync("/transcribe", Form(("save", "false")))).Content.ReadFromJsonAsync<JsonElement>();
+
+        Assert.False(json.TryGetProperty("tuningOffsetCents", out _));
+    }
+
+    [Fact]
+    public void Transcriber_json_with_the_new_fields_deserializes()
+    {
+        const string body = """
+            {"played":[{"pitch":50,"time":1.31,"duration":0.15,"velocity":0.567,"centsOff":-7.0,"confidence":1.0}],
+             "durationSeconds":15.1,"tuningOffsetCents":-3.8}
+            """;
+        var result = JsonSerializer.Deserialize<Hackstage.Api.Transcription.Transcription>(body, new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+
+        Assert.Equal(-7.0, result.Played[0].CentsOff);
+        Assert.Equal(1.0, result.Played[0].Confidence);
+        Assert.Equal(-3.8, result.TuningOffsetCents);
+    }
+
+    [Fact]
     public async Task Save_false_returns_notes_only()
     {
         _factory.Transcriber.Notes = [new PlayedNote(60, 0, 0.5, 0.8)];

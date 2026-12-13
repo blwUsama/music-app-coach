@@ -5,7 +5,9 @@ using Hackstage.Api.Coach;
 
 namespace Hackstage.Api.Transcription;
 
-public sealed record Transcription(IReadOnlyList<PlayedNote> Played, double DurationSeconds);
+/// <param name="TuningOffsetCents">The whole take's constant offset from the semitone grid, when the
+/// transcriber measures it (pyin engine); null otherwise.</param>
+public sealed record Transcription(IReadOnlyList<PlayedNote> Played, double DurationSeconds, double? TuningOffsetCents = null);
 
 /// <summary>The transcriber rejected the audio (bad format, too long…). Message is safe to show.</summary>
 public sealed class TranscriptionRejectedException(string message) : Exception(message);

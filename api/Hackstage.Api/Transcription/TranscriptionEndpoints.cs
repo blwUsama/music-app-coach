@@ -1,10 +1,13 @@
+using System.Text.Json.Serialization;
 using Hackstage.Api.Coach;
 using Hackstage.Api.Songs;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Hackstage.Api.Transcription;
 
-public sealed record TranscribeResponse(IReadOnlyList<PlayedNote> Played, double DurationSeconds, Song? Song);
+public sealed record TranscribeResponse(
+    IReadOnlyList<PlayedNote> Played, double DurationSeconds, Song? Song,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? TuningOffsetCents = null);
 
 public static class TranscriptionEndpoints
 {
@@ -28,7 +31,7 @@ public static class TranscriptionEndpoints
             if (error is not null) return error;
 
             if (save == false)
-                return Results.Ok(new TranscribeResponse(transcription!.Played, transcription.DurationSeconds, null));
+                return Results.Ok(new TranscribeResponse(transcription!.Played, transcription.DurationSeconds, null, transcription.TuningOffsetCents));
 
             var input = ToSongInput(transcription!.Played, string.IsNullOrWhiteSpace(title) ? "Recording" : title, tempo);
             var (song, errors) = SongValidator.Validate(input, "pending");
@@ -36,7 +39,8 @@ public static class TranscriptionEndpoints
 
             var saved = repository.SaveNew(song);
             return Results.Created($"/songs/{saved.Id}",
-                new TranscribeResponse(transcription.Played, transcription.DurationSeconds, SongRepository.Load(saved)));
+                new TranscribeResponse(transcription.Played, transcription.DurationSeconds, SongRepository.Load(saved),
+                    transcription.TuningOffsetCents));
         }).DisableAntiforgery();
 
         return app;

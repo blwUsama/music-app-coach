@@ -8,6 +8,7 @@ public sealed class FakeTranscriber : ITranscriber
 {
     public List<PlayedNote> Notes { get; set; } = [];
     public Exception? Failure { get; set; }
+    public double? TuningOffsetCents { get; set; }
     public int Calls { get; private set; }
 
     public Task<Hackstage.Api.Transcription.Transcription> TranscribeAsync(Stream audio, string fileName, CancellationToken cancellationToken)
@@ -15,6 +16,6 @@ public sealed class FakeTranscriber : ITranscriber
         Calls++;
         if (Failure is not null) throw Failure;
         var end = Notes.Count == 0 ? 0 : Notes.Max(n => n.Time + n.Duration);
-        return Task.FromResult(new Hackstage.Api.Transcription.Transcription(Notes, end + 0.5));
+        return Task.FromResult(new Hackstage.Api.Transcription.Transcription(Notes, end + 0.5, TuningOffsetCents));
     }
 }

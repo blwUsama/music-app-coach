@@ -147,6 +147,14 @@ Response `200` (or `201` when saved):
 }
 ```
 
+When the transcriber runs its pyin engine (`TRANSCRIBER_ENGINE=pyin`), each
+played note may also carry `centsOff` (how far it sat from `pitch` after the
+take's tuning offset; −30 = 30 cents flat) and `confidence` (0–1), and the
+response carries `tuningOffsetCents` (the whole take sang this far off the
+grid). The keys are left out, not null, when not measured, so clients must
+treat them as optional. They are meant for green / orange / red notes
+(within ±20 cents / 20–50 / wrong note) and a "you sang 30 cents flat" message.
+
 Transcription keeps one note at a time (melody) and drops notes shorter than
 60 ms. It takes about 0.2–1 s once the transcriber is warm (allow up to 10 s); show a loading state.
 Errors: `400` (no file, unreadable audio, too long), `503` (transcriber not running).
