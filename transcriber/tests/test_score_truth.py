@@ -34,3 +34,23 @@ class KeyShiftTests(unittest.TestCase):
         row = score(truth, heard)
         self.assertEqual(row["f_onset"], 0)
         self.assertEqual((row["f_key"], row["key_shift"]), (1.0, 1))
+
+
+class PitchFreeTests(unittest.TestCase):
+    def test_drifted_take_has_all_notes_and_all_steps_right(self):
+        from tools.score_truth import score
+
+        # The singer drifts: raw pitches 60.3, 62.1, 63.9, 64.6 mean steps +2, +2, +1.
+        truth = [{"pitch": p, "midi": m, "start": k * 0.5, "end": k * 0.5 + 0.4}
+                 for k, (p, m) in enumerate([(60, 60.3), (62, 62.1), (64, 63.9), (65, 64.6)])]
+        heard = [SimpleNamespace(pitch=p, start=k * 0.5, end=k * 0.5 + 0.4) for k, p in enumerate([60, 62, 64, 65])]
+        row = score(truth, heard)
+        self.assertEqual(row["f_notes"], 1.0)
+        self.assertEqual((row["interval_acc"], row["intervals"]), (1.0, 3))
+
+    def test_missing_note_breaks_its_two_steps(self):
+        from tools.score_truth import score
+
+        truth = [{"pitch": 60 + 2 * k, "start": k * 0.5, "end": k * 0.5 + 0.4} for k in range(4)]
+        heard = [SimpleNamespace(pitch=60 + 2 * k, start=k * 0.5, end=k * 0.5 + 0.4) for k in (0, 1, 3)]
+        self.assertEqual(score(truth, heard)["intervals"], 1)

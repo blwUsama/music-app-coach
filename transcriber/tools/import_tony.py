@@ -6,8 +6,10 @@ Tony's note export is CSV, one note per row: onset (s), frequency (Hz) and
 duration (s), sometimes with more columns. Pitches are put on the semitone grid
 after the singer's own tuning offset, measured from the annotated notes
 themselves: a hum 30 cents sharp throughout is all right notes, which is how the
-transcriber reports it too. Writes <name>.truth.json next to each CSV, holding
-the annotated stretch (from_s..to_s) so scoring can ignore the rest of the take.
+transcriber reports it too. Each note also keeps its raw "midi" (fractional), so
+intervals between notes can be scored without trusting any tuning offset. Writes
+<name>.truth.json next to each CSV, holding the annotated stretch (from_s..to_s)
+so scoring can ignore the rest of the take.
 """
 
 import argparse
@@ -56,7 +58,7 @@ def truth_from_csv(text: str) -> dict:
     notes = sorted((r[0], r[hz_col], r[dur_col]) for r in rows if r[hz_col] > 0 and r[dur_col] > 0)
     midis = [hz_to_midi(hz) for _, hz, _ in notes]
     offset = tuning_offset(midis, [d for _, _, d in notes])
-    out = [{"pitch": round(m - offset / CENTS_PER_SEMITONE), "start": round(t, 4), "end": round(t + d, 4),
+    out = [{"pitch": round(m - offset / CENTS_PER_SEMITONE), "midi": round(m, 3), "start": round(t, 4), "end": round(t + d, 4),
             "cents_off": round(((m - offset / CENTS_PER_SEMITONE) - round(m - offset / CENTS_PER_SEMITONE)) * 100, 1)}
            for (t, _, d), m in zip(notes, midis)]
     return {"source": "tony", "tuning_offset_cents": round(offset, 1),

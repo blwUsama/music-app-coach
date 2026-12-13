@@ -86,6 +86,23 @@ def score(truth: list[dict], heard: list) -> dict:
                 f_key, key_shift = f, shift
     _, _, f_offset, _ = mir_eval.transcription.precision_recall_f1_overlap(
         ref_intervals, ref_grid, est_intervals, est_pitches, **kw)
+    # Pitch-free: are the notes there, at the right time? Then intervals: for
+    # consecutive truth notes both found, is the step between them right? Neither
+    # depends on the take's tuning or drift, so they judge every tuning mode fairly.
+    f_notes, interval_acc, intervals = 0.0, None, 0
+    if heard:
+        _, _, f_notes = mir_eval.transcription.onset_precision_recall_f1(
+            ref_intervals, est_intervals, onset_tolerance=ONSET_TOLERANCE_S)
+        pairs = dict(mir_eval.transcription.match_note_onsets(ref_intervals, est_intervals,
+                                                               onset_tolerance=ONSET_TOLERANCE_S))
+        right = 0
+        for i in range(len(truth) - 1):
+            if i in pairs and i + 1 in pairs:
+                sung = round(truth[i + 1].get("midi", truth[i + 1]["pitch"]) - truth[i].get("midi", truth[i]["pitch"]))
+                heard_step = heard[pairs[i + 1]].pitch - heard[pairs[i]].pitch
+                intervals += 1
+                right += heard_step == sung
+        interval_acc = right / intervals if intervals else None
     errors = []
     for n in truth:
         candidates = [h for h in heard if h.pitch == n["pitch"] and abs(h.start - n["start"]) <= MATCH_WINDOW_S]
@@ -95,6 +112,8 @@ def score(truth: list[dict], heard: list) -> dict:
         "truth": len(truth), "heard": len(heard),
         "f_onset": round(f_onset, 3), "f_onset_offset": round(f_offset, 3),
         "f_key": round(f_key, 3), "key_shift": key_shift,
+        "f_notes": round(f_notes, 3), "interval_acc": None if interval_acc is None else round(interval_acc, 3),
+        "intervals": intervals,
         "onset_bias_ms": round(statistics.median(errors), 1) if errors else None,
         "onset_mean_ms": round(statistics.fmean(errors), 1) if errors else None,
         "onset_spread_ms": round(statistics.pstdev(errors), 1) if len(errors) > 1 else None,
@@ -136,7 +155,7 @@ def main() -> None:
         settings = pipeline.Settings(engine=engine, segmenter=args.segmenter, mode=args.mode, tuning=args.tuning,
                                      min_note_ms=args.min_note_ms)
         print(f"\n{engine}")
-        print(f"{'take':28} {'truth':>5} {'heard':>5} {'F(on)':>6} {'F(key)':>6} {'F(on+off)':>9} {'bias':>6} {'mean':>6} {'spread':>6}")
+        print(f"{'take':28} {'truth':>5} {'heard':>5} {'F(on)':>6} {'F(key)':>6} {'F(note)':>7} {'steps':>6} {'F(on+off)':>9} {'bias':>6} {'mean':>6} {'spread':>6}")
         rows = []
         for audio, truth_path in takes:
             truth = json.loads(truth_path.read_text(encoding="utf-8"))
@@ -145,12 +164,14 @@ def main() -> None:
             rows.append(row)
             saved[f"{engine}|{audio.stem}"] = row
             print(f"{audio.stem[:28]:28} {row['truth']:5d} {row['heard']:5d} {row['f_onset']:6.2f} "
-                  f"{row['f_key']:6.2f} {row['f_onset_offset']:9.2f} {_fmt(row['onset_bias_ms']):>6} {_fmt(row['onset_mean_ms']):>6} "
+                  f"{row['f_key']:6.2f} {row['f_notes']:7.2f} {_fmt(row['interval_acc']):>6} {row['f_onset_offset']:9.2f} {_fmt(row['onset_bias_ms']):>6} {_fmt(row['onset_mean_ms']):>6} "
                   f"{_fmt(row['onset_spread_ms']):>6}")
         if len(rows) > 1:
             biases = [r["onset_bias_ms"] for r in rows if r["onset_bias_ms"] is not None]
             print(f"{'median':28} {'':5} {'':5} {statistics.median(r['f_onset'] for r in rows):6.2f} "
                   f"{statistics.median(r['f_key'] for r in rows):6.2f} "
+                  f"{statistics.median(r['f_notes'] for r in rows):7.2f} "
+                  f"{_fmt(statistics.median(r['interval_acc'] for r in rows if r['interval_acc'] is not None) if any(r['interval_acc'] is not None for r in rows) else None):>6} "
                   f"{statistics.median(r['f_onset_offset'] for r in rows):9.2f} "
                   f"{_fmt(round(statistics.median(biases), 1) if biases else None):>6}")
     if args.save:
