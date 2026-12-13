@@ -8,9 +8,7 @@ One idea per commit; tests pass after each one. Nothing is pushed.
 | # | Commit | Files | What changes | Verify |
 |---|---|---|---|---|
 | C1 | `feat(api): hum mode scores the take in the singer's own key` | `Coach/CoachService.cs`, `Coach/CoachResult.cs`, `Coach/Tips.cs`, tests | Hum mode tries every key shift (−6…+5 semitones), keeps the best score and reports `keyShift`. Strict and jam stay exact. A tip says which key you hummed in. | `dotnet test` |
-| C2 | `feat(web): results card with score ring and stat tiles` | `practicePanel.ts`, `prototype.css`, `api.ts` | Replaces the chip line with a big score, tiles (right, close, wrong, missed, extra, on time, in tune) and a "sung in your key" badge. | `npm test`, record a take |
-| C3 | `feat(web): bar-by-bar mistake strip` | `coachView.ts` (new), `practicePanel.ts`, CSS, tests | One cell per bar coloured by its worst mistake, so you see *where* it went wrong at a glance. | `npm test`, record a take |
-| C4 | `feat(web): mistake list in plain words` | `coachView.ts`, `practicePanel.ts`, tests | "Bar 3: you sang E4, the song has F4", "Bar 5: missed G4". Worst first, capped at 8. | `npm test` |
+| C2–C4 | done as `feat(web): coach view helpers…` + `feat(web): results card shows a bar strip, mistake list and key badge` | | Kept the existing score ring and chips; added the bar strip, the mistake list and the key badge. | `npm test`, record a take |
 
 ## Epic 2: the lobby (hum-off)
 
@@ -20,7 +18,7 @@ One idea per commit; tests pass after each one. Nothing is pushed.
 | L2 | `feat(web): lobby API client` | `lobbyApi.ts` (new) | Typed calls for the four endpoints. | `tsc` |
 | L3 | `feat(web): lobby tab to create or join and see the ranking` | `lobbyPanel.ts` (new), `index.ts`, CSS | New tab: create a lobby for the current song or join by code with your name; leaderboard polls every 2 s; crown on first place. | open two browser tabs |
 | L4 | `feat(web): takes recorded in a lobby count for the leaderboard` | `practicePanel.ts`, `lobbyPanel.ts` | While you're in a lobby, the practice panel sends takes to the lobby and shows your rank. | record in two tabs |
-| L5 | `feat: reach the lobby from other devices on the LAN` | `scripts/dev.ps1`, `vite.config.ts`, API CORS | Web and API listen on the network so the jury can join from their phones. | open the LAN URL on a phone |
+| L5 | `feat(web): LAN mode so phones can join a lobby` | `vite.config.ts`, `.env.lan`, `package.json` | `npm run dev:lan`: HTTPS on the network (phones need it for the mic) and /api proxied to the API, so no CORS change. | open the Network URL on a phone |
 
 ## Not in scope tonight
 - Lobbies that survive a restart (database).
