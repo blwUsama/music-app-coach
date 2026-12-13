@@ -11,7 +11,9 @@ public sealed record CoachResult(
     IReadOnlyList<CoachEvent> Events,
     IReadOnlyList<PlayedOnScore> Played,
     TempoReport Tempo,
-    IReadOnlyList<string> Tips);
+    IReadOnlyList<string> Tips,
+    // Semitones added to the played notes before judging (hum mode only; 0 = sung in the song's key).
+    int KeyShift = 0);
 
 public sealed record CoachSummary(int Score, double NoteAccuracy, double TimingAccuracy, VerdictCounts Counts);
 

@@ -24,6 +24,18 @@ public static class Tips
         return result;
     }
 
+    /// <summary>Says which key the take was judged in, first: it explains why the notes on the roll moved.</summary>
+    public static List<string> WithKeyShift(IReadOnlyList<string> tips, int keyShift)
+    {
+        var result = tips.ToList();
+        if (keyShift == 0) return result;
+        var steps = Math.Abs(keyShift);
+        var direction = keyShift > 0 ? "below" : "above";
+        result.Insert(0, $"You hummed {steps} semitone{(steps == 1 ? "" : "s")} {direction} the song's key. " +
+                         "That's fine: hum mode judges the melody in your own key.");
+        return result.Take(Max).ToList();
+    }
+
     public static List<string> Write(CoachContext ctx, IReadOnlyList<CoachEvent> events, CoachSummary summary, TempoReport tempo)
     {
         var tips = new List<string>();

@@ -29,6 +29,32 @@ public class CoachServiceTests
         Assert.Null(result.Played[1].CentsOff);
     }
 
+    [Fact]
+    public void Hum_mode_judges_the_melody_in_the_singers_key()
+    {
+        var song = CMajor(2);
+        var lower = PerfectTake(song, tweak: (_, p) => p with { Pitch = p.Pitch - 3 });
+
+        var hum = CoachService.Analyze(song, lower, mode: CoachMode.Hum);
+        var strict = CoachService.Analyze(song, lower, mode: CoachMode.Strict);
+
+        Assert.Equal(3, hum.KeyShift);
+        Assert.Equal(100, hum.Summary.Score);
+        Assert.StartsWith("You hummed 3 semitones below", hum.Tips[0]);
+        Assert.Equal(0, strict.KeyShift);
+        Assert.True(strict.Summary.Score < 50);
+    }
+
+    [Fact]
+    public void Hum_mode_keeps_a_take_in_the_songs_key()
+    {
+        var song = CMajor(2);
+        var result = CoachService.Analyze(song, PerfectTake(song), mode: CoachMode.Hum);
+
+        Assert.Equal(0, result.KeyShift);
+        Assert.DoesNotContain(result.Tips, t => t.Contains("semitone"));
+    }
+
     [Theory]
     [InlineData(33.3, "about 33 cents sharp")]
     [InlineData(-40, "about 40 cents flat")]
