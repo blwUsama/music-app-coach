@@ -1,3 +1,4 @@
+using Hackstage.Api.Lobby;
 using Hackstage.Api.Coach;
 using Hackstage.Api.Songs;
 using Hackstage.Api.Transcription;
@@ -14,6 +15,7 @@ builder.Services.AddCors(options => options.AddPolicy(WebClientCors, policy =>
 builder.Services.AddOpenApi();
 
 var storageOptions = builder.Configuration.GetSection("Songs").Get<SongStorageOptions>() ?? new SongStorageOptions();
+builder.Services.AddSingleton<LobbyStore>();
 builder.Services.AddSingleton(new SongRepository(storageOptions, builder.Environment.ContentRootPath));
 
 var transcriberOptions = builder.Configuration.GetSection("Transcriber").Get<TranscriberOptions>() ?? new TranscriberOptions();
@@ -37,6 +39,7 @@ app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 app.MapSongEndpoints();
 app.MapCoachEndpoints();
 app.MapTranscriptionEndpoints();
+app.MapLobbyEndpoints();
 
 app.Run();
 
