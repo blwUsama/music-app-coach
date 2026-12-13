@@ -63,6 +63,8 @@ export interface CoachResult {
   summary: { score: number; noteAccuracy: number; timingAccuracy: number; counts: CoachCounts }
   events: CoachEvent[]
   played: (PlayedNote & { beat: number })[]
+  /** Semitones added to the take before judging (hum mode sings in your own key). */
+  keyShift?: number
   tempo: {
     points: TempoPoint[]
     bars: (TempoPoint & { bar: number })[]
