@@ -38,3 +38,14 @@ export function sortNotes(notes: SongNote[]): SongNote[] {
 }
 
 export const snapTo = (value: number, step: number) => Math.round(value / step) * step
+
+/** Within this many cents of the note counts as in tune (a trained ear hears ~10–20). */
+export const IN_TUNE_CENTS = 20
+
+/** How a sung note sat against its pitch, for colour and the status line. */
+export function intonation(centsOff: number | undefined): { inTune: boolean; text: string } | null {
+  if (centsOff === undefined || centsOff === null || !Number.isFinite(centsOff)) return null
+  const cents = Math.round(centsOff)
+  if (Math.abs(cents) <= IN_TUNE_CENTS) return { inTune: true, text: 'in tune' }
+  return { inTune: false, text: `${Math.abs(cents)} cents ${cents < 0 ? 'flat' : 'sharp'}` }
+}

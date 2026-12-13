@@ -10,6 +10,10 @@ export interface PlayedNote {
   time: number
   duration: number
   velocity: number
+  /** Cents from `pitch` after the singer's overall tuning offset (−30 = flat). pyin engine only. */
+  centsOff?: number
+  /** 0–1: how sure the transcriber is this is a real, steady note. pyin engine only. */
+  confidence?: number
 }
 
 export interface TranscribeResponse {

@@ -3,7 +3,7 @@ import type { Song, SongNote } from '../api/types'
 import type { Player } from '../audio/player'
 import { bpmAt } from '../audio/tempo'
 import type { CoachEvent, CoachResult } from './api'
-import { barBeat, beatsPerBar, isBlackKey, noteName, pitchRange, snapTo, sortNotes } from './notes'
+import { barBeat, beatsPerBar, intonation, isBlackKey, noteName, pitchRange, snapTo, sortNotes } from './notes'
 
 const KEYS_W = 52
 const RULER_H = 22
@@ -168,8 +168,10 @@ export function createPianoRoll({ player, onCommit, preview }: PianoRollOptions)
       result.played.forEach((p, i) => {
         const beats = (p.duration * bpmAt(p.beat, song?.tempoChanges ?? []) * rate) / 60
         const event = playedEvents.get(i)
-        ctx.fillStyle = event?.type === 'extra' ? C.extra : C.text
-        ctx.globalAlpha = 0.85
+        const tune = intonation(p.centsOff)
+        ctx.fillStyle = event?.type === 'extra' ? C.extra : tune ? (tune.inTune ? C.good : C.warn) : C.text
+        // Notes the transcriber is unsure of are drawn fainter.
+        ctx.globalAlpha = p.confidence === undefined ? 0.85 : 0.35 + 0.6 * Math.min(1, Math.max(0, p.confidence))
         const h = Math.max(3, rowH() * 0.32)
         ctx.fillRect(xOf(p.beat), yOf(p.pitch) + (rowH() - h) / 2, Math.max(3, xOf(beats)), h)
         ctx.globalAlpha = 1
@@ -287,6 +289,8 @@ export function createPianoRoll({ player, onCommit, preview }: PianoRollOptions)
     else if (e.pitch === 'octave') parts.push('right note, wrong octave')
     else if (e.pitch === 'close') parts.push(`a semitone off: you sang ${noteName(overlay.result.played[e.played].pitch)} (half credit)`)
     else parts.push(`you played ${noteName(overlay.result.played[e.played].pitch)}`)
+    const tune = intonation(overlay.result.played[e.played].centsOff)
+    if (tune && e.pitch !== 'wrong') parts.push(tune.text)
     if (e.timing !== 'on-time') parts.push(`${Math.abs(Math.round(e.offsetMs))} ms ${e.timing}`)
     else parts.push('on time')
     if (e.length === 'short') parts.push('too short')

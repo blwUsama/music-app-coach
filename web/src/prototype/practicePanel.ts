@@ -251,7 +251,7 @@ export function createPracticePanel({ player, savedSong, onResult }: PracticePan
       <ol class="tips"></ol>
       <h3>Tempo per bar <span class="muted">— <span class="legend-played">you</span> vs <span class="legend-target">written</span>${tempo.dips.some((d) => d.cause === 'hesitation') ? ' · <span class="legend-dip">▼ you hesitated</span>' : ''}</span></h3>
       <div class="chart"><canvas></canvas></div>
-      <p class="muted legend">On the piano roll: <span class="sw good"></span> right <span class="sw warn"></span> a semitone off / octave / timing / length <span class="sw bad"></span> wrong or missed (dashed) <span class="sw played"></span> what you played <span class="sw extra"></span> extra notes. Hover a note for details.</p>
+      <p class="muted legend">On the piano roll: <span class="sw good"></span> right <span class="sw warn"></span> a semitone off / octave / timing / length <span class="sw bad"></span> wrong or missed (dashed) <span class="sw extra"></span> extra notes. Thin bars are what you sang: <span class="sw good"></span> in tune, <span class="sw warn"></span> 20+ cents off, <span class="sw played"></span> not measured; fainter = less sure. Hover a note for details.</p>
     `
     const chipList = results.querySelector('.chips')!
     for (const [label, count, kind] of chips) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { barBeat, beatsPerBar, isBlackKey, noteName, pitchRange, snapTo, sortNotes } from './notes'
+import { barBeat, beatsPerBar, intonation, isBlackKey, noteName, pitchRange, snapTo, sortNotes } from './notes'
 import { encodeWav } from './wav'
 
 describe('encodeWav', () => {
@@ -54,5 +54,16 @@ describe('note helpers', () => {
     expect(sortNotes([n(64, 1), n(62, 0), n(60, 1)]).map((x) => x.pitch)).toEqual([62, 60, 64])
     expect(snapTo(1.3, 0.5)).toBe(1.5)
     expect(snapTo(-0.2, 0.25)).toBe(-0.25)
+  })
+})
+
+describe('intonation', () => {
+  it('is in tune within 20 cents, otherwise says which way', () => {
+    expect(intonation(-12)).toEqual({ inTune: true, text: 'in tune' })
+    expect(intonation(-34.6)).toEqual({ inTune: false, text: '35 cents flat' })
+    expect(intonation(27)).toEqual({ inTune: false, text: '27 cents sharp' })
+  })
+  it('is unknown when the transcriber did not measure it', () => {
+    expect(intonation(undefined)).toBeNull()
   })
 })
