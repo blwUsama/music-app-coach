@@ -31,6 +31,9 @@ VARIANTS = {
     # A slow slide (4 semitones, 300 ms) into each phrase, as hums often start.
     "slide-in": ["--voice", "--hum", "--transpose", "-12", "--vibrato", "20", "--scoop", "400", "--scoop-ms", "300",
                  "--scoop-after-rests"],
+    # A high voice (C5-C6), sung and hummed: must stay in the voice range, not be taken for whistling.
+    "high": ["--voice", "--transpose", "12", "--vibrato", "40"],
+    "high-hum": ["--voice", "--hum", "--transpose", "12", "--vibrato", "30"],
 }
 
 
