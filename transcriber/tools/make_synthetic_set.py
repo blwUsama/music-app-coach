@@ -26,6 +26,8 @@ VARIANTS = {
     "hm-repeats": ["--voice", "--hum", "--legato", "--transpose", "-12", "--vibrato", "20",
                    "--repeat-dip-db", "4", "--repeat-dip-ms", "60", "--repeat-dip-cents", "30"],
     "da-da": ["--voice", "--legato", "--syllable", "da", "--transpose", "-12", "--vibrato", "20"],
+    # Held notes whose loudness pulses with a wide vibrato: must not be split.
+    "vibrato-tremolo": ["--voice", "--vibrato", "60", "--tremolo", "8", "--transpose", "-12"],
 }
 
 

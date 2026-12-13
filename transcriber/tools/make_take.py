@@ -60,12 +60,14 @@ BURST_GAIN = 0.05
 def render_voice(events: list[tuple[int, float, float, float]], total_s: float, vibrato_cents: float,
                  scoop_cents: float, detune_cents: float, legato: bool, hum: bool,
                  repeat_dip_db: float = REPEAT_DIP_DB, repeat_dip_s: float = REPEAT_DIP_S,
-                 repeat_dip_cents: float = 0.0, syllable: bool = False) -> np.ndarray:
+                 repeat_dip_cents: float = 0.0, syllable: bool = False, tremolo_db: float = 0.0) -> np.ndarray:
     """events: (midi, start_s, end_s, velocity). Pitch and loudness are drawn as
     curves first and turned into sound once, so glides and vibrato are smooth.
 
     repeat_dip_*: how a legato repeat on one pitch is marked: loudness dip depth,
     length, and a pitch sag (a real "hm-hm" often droops a little between notes).
+    tremolo_db: loudness swing (peak to peak) in step with the vibrato, as real voices
+    have; a dip detector must not cut a held note at every vibrato cycle.
     """
     n = int(total_s * SAMPLE_RATE)
     t = np.arange(n) / SAMPLE_RATE
@@ -103,6 +105,9 @@ def render_voice(events: list[tuple[int, float, float, float]], total_s: float, 
                 envelope[dip] = np.minimum(envelope[dip], floor + (1 - floor) * local[dip] / repeat_dip_s)
             else:
                 envelope = np.minimum(1, np.maximum(envelope, local / VOICE_ATTACK_S))
+        if tremolo_db:
+            depth = np.clip((local - VIBRATO_ONSET_S) / VIBRATO_ONSET_S, 0, 1) * tremolo_db / 2
+            envelope = envelope * 10 ** (depth * np.sin(2 * np.pi * VIBRATO_HZ * local) / 20)
         if syllable:
             shut = local < CLOSURE_S
             envelope[shut] *= 10 ** (-CLOSURE_DB / 20)
@@ -141,6 +146,7 @@ def main() -> None:
     voice.add_argument("--repeat-dip-ms", type=float, default=REPEAT_DIP_S * 1000, help="legato repeats: dip length")
     voice.add_argument("--repeat-dip-cents", type=float, default=0, help="legato repeats: pitch sag into the note")
     voice.add_argument("--syllable", choices=["da"], help='start every note with a consonant ("da-da-da")')
+    voice.add_argument("--tremolo", type=float, default=0, help="loudness swing with the vibrato, dB peak to peak")
     args = parser.parse_args()
 
     notes = sorted(pretty_midi.PrettyMIDI(args.midi).instruments[0].notes, key=lambda n: n.start)
@@ -166,7 +172,7 @@ def main() -> None:
     if args.voice:
         audio = render_voice(events, total, args.vibrato, args.scoop, args.detune, args.legato, args.hum,
                              args.repeat_dip_db, args.repeat_dip_ms / 1000, args.repeat_dip_cents,
-                             args.syllable == "da")
+                             args.syllable == "da", args.tremolo)
 
     truth = Path(args.out).with_suffix(".truth.json")
     truth.write_text(json.dumps({"detune_cents": args.detune if args.voice else 0, "notes": [
