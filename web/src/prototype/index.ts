@@ -139,6 +139,9 @@ export function mountPrototype({ player, container, songList, loadSong }: Protot
     onResult(result, rate) {
       roll.setOverlay(result ? { result, rate } : null)
     },
+    // The lobby panel is created below; these run only after a take, long after both exist.
+    lobbySession: () => lobby.session(),
+    onLobby: (next) => lobby.update(next),
   })
 
   const hum = createHumPanel(async (song) => {

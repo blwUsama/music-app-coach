@@ -5,6 +5,8 @@ import type { Player } from '../audio/player'
 import { beatToSeconds } from '../audio/tempo'
 import { coachTake, type CoachMode, type CoachResult } from './api'
 import { barCells, mistakes } from './coachView'
+import { submitLobbyTake, type Lobby } from './lobbyApi'
+import type { LobbySession } from './lobbyPanel'
 import { createMetronome } from './metronome'
 import { beatsPerBar } from './notes'
 import { startRecording, type Recording } from './recorder'
@@ -36,9 +38,12 @@ export interface PracticePanelOptions {
   /** The song as saved on the server, or null if there are unsaved edits. */
   savedSong(): Song | null
   onResult(result: CoachResult | null, rate: number): void
+  /** The hum-off lobby takes count in, if the player joined one. */
+  lobbySession?(): LobbySession | null
+  onLobby?(lobby: Lobby): void
 }
 
-export function createPracticePanel({ player, savedSong, onResult }: PracticePanelOptions) {
+export function createPracticePanel({ player, savedSong, onResult, lobbySession, onLobby }: PracticePanelOptions) {
   const settings = loadSettings()
   const root = document.createElement('div')
   root.className = 'proto-panel practice-panel'
@@ -203,8 +208,20 @@ export function createPracticePanel({ player, savedSong, onResult }: PracticePan
     showMessage('Listening to your take…')
     try {
       const { blob, name } = await getAudio()
-      const result = await coachTake(blob, name, { songId: song.id, startSeconds, rate, mode: s.mode, latencyMs: s.latencyMs })
-      showMessage(result.played.length === 0 ? 'No notes were heard in that take. Try again closer to the mic.' : '')
+      const session = lobbySession?.() ?? null
+      let result: CoachResult
+      let standing = ''
+      if (session) {
+        // In a lobby the server judges with the lobby's song and mode, and keeps the best score.
+        const sent = await submitLobbyTake(session.code, blob, name, { playerId: session.playerId, startSeconds, rate, latencyMs: s.latencyMs })
+        result = sent.result
+        onLobby?.(sent.lobby)
+        const me = sent.lobby.players.find((p) => p.name === session.name)
+        standing = me?.rank ? ` Lobby ${session.code}: you're #${me.rank} of ${sent.lobby.players.length} (best ${me.best}).` : ''
+      } else {
+        result = await coachTake(blob, name, { songId: song.id, startSeconds, rate, mode: s.mode, latencyMs: s.latencyMs })
+      }
+      showMessage((result.played.length === 0 ? 'No notes were heard in that take. Try again closer to the mic.' : '') + standing)
       lastResult = result
       renderResult(result, song)
       onResult(result, rate)
