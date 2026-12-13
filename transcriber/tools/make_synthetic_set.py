@@ -34,6 +34,9 @@ VARIANTS = {
     # A high voice (C5-C6), sung and hummed: must stay in the voice range, not be taken for whistling.
     "high": ["--voice", "--transpose", "12", "--vibrato", "40"],
     "high-hum": ["--voice", "--hum", "--transpose", "12", "--vibrato", "30"],
+    # Going flat by 120 cents over the take, from 30 cents sharp: one offset for the
+    # whole take puts the start or the end on the wrong side of a semitone.
+    "drift": ["--voice", "--hum", "--transpose", "-12", "--vibrato", "20", "--detune", "30", "--drift", "-120"],
 }
 
 
