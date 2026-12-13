@@ -58,3 +58,76 @@ def detect(audio, sample_rate: int) -> str:
     """VOICE or WHISTLE for a whole take."""
     peak_hz, peak_share = spectral_evidence(audio, sample_rate)
     return WHISTLE if peak_hz >= WHISTLE_MIN_HZ and peak_share >= WHISTLE_MIN_PEAK_SHARE else VOICE
+
+
+# ---------- per-stretch detection ----------
+# One take may hum a verse and whistle the next, often without a pause between.
+# Deciding once per take tracks the whistle in the voice range, where it comes out
+# two octaves low. So auto mode labels every half second from the 2 s windows
+# around it, smooths away flips too short to be a change of mode, and puts each
+# border at the quietest moment nearby.
+
+WINDOW_S = 2.0
+STEP_S = 0.5
+MIN_REGION_S = 2.0  # a stretch of one mode shorter than this is noise in the labels
+SILENT_WINDOW_DB = 35.0  # a window whose loudest frame is this far under the take's loud level is silence
+BORDER_SEARCH_S = 0.75  # move a border to the quietest frame within this distance
+
+
+def regions(audio, sample_rate: int) -> list[tuple[float, float, str]]:
+    """(start_s, end_s, VOICE or WHISTLE) covering the whole take, one entry per change of mode."""
+    import librosa
+    import numpy as np
+
+    total = len(audio) / sample_rate
+    rms = librosa.feature.rms(y=audio, frame_length=DETECT_FRAME, hop_length=DETECT_HOP)[0]
+    db = 20 * np.log10(np.maximum(rms, 1e-10))
+    hop_s = DETECT_HOP / sample_rate
+    loud_level = np.percentile(db, 95)
+    slots = max(1, int(np.ceil(total / STEP_S)))
+    votes = [[] for _ in range(slots)]
+    for k in range(slots):
+        start = max(0.0, k * STEP_S + STEP_S / 2 - WINDOW_S / 2)
+        end = min(total, start + WINDOW_S)
+        frames_in = db[int(start / hop_s):int(end / hop_s) + 1]
+        if not len(frames_in) or frames_in.max() < loud_level - SILENT_WINDOW_DB:
+            continue
+        label = detect(audio[int(start * sample_rate):int(end * sample_rate)], sample_rate)
+        for j in range(int(start / STEP_S), min(slots, int(np.ceil(end / STEP_S)))):
+            votes[j].append(label)
+    labels = [max(set(v), key=v.count) if v else None for v in votes]
+    known = [k for k, label in enumerate(labels) if label]
+    if not known:
+        return [(0.0, total, detect(audio, sample_rate))]
+    labels = [label or labels[min(known, key=lambda j: abs(j - k))] for k, label in enumerate(labels)]
+    # Runs of one label; a run too short to be a change of mode joins its longer neighbour.
+    shortest = int(round(MIN_REGION_S / STEP_S))
+    while True:
+        runs = []
+        for k, label in enumerate(labels):
+            if runs and runs[-1][2] == label:
+                runs[-1][1] = k + 1
+            else:
+                runs.append([k, k + 1, label])
+        short = [r for r in runs if r[1] - r[0] < shortest]
+        if len(runs) == 1 or not short:
+            break
+        a, b, _ = min(short, key=lambda r: r[1] - r[0])
+        i = runs.index([a, b, labels[a]])
+        neighbours = [runs[j] for j in (i - 1, i + 1) if 0 <= j < len(runs)]
+        fill = max(neighbours, key=lambda r: r[1] - r[0])[2]
+        labels[a:b] = [fill] * (b - a)
+    result = []
+    for k, (a, b, label) in enumerate(runs):
+        start = 0.0 if k == 0 else result[-1][1]
+        end = total if k == len(runs) - 1 else _quietest(db, b * STEP_S, hop_s)
+        result.append((start, end, label))
+    return result
+
+
+def _quietest(db, around_s: float, hop_s: float) -> float:
+    import numpy as np
+
+    lo = max(0, int((around_s - BORDER_SEARCH_S) / hop_s))
+    hi = min(len(db), int((around_s + BORDER_SEARCH_S) / hop_s) + 1)
+    return (lo + int(np.argmin(db[lo:hi]))) * hop_s

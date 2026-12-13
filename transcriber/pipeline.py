@@ -92,30 +92,50 @@ def transcribe(path: str, model, duration_s: float, settings: Settings = Setting
 
 
 def _transcribe_pyin(path: str, settings: Settings) -> Result:
+    import modes
+    import tracking
+
+    family = modes.family(settings.mode)
+    audio = tracking.load(path)
+    if family != modes.AUTO:
+        parts = [(0.0, len(audio) / tracking.SAMPLE_RATE, family)]
+    else:
+        # A take may hum one phrase and whistle the next: each stretch is tracked in its own range.
+        parts = modes.regions(audio, tracking.SAMPLE_RATE)
+    notes: list[Note] = []
+    offsets: list[tuple[float, float]] = []  # (seconds, offset) per stretch
+    for start, end, part_family in parts:
+        a, b = int(start * tracking.SAMPLE_RATE), int(end * tracking.SAMPLE_RATE)
+        part_notes, offset = _track_and_segment(audio[a:b], part_family, settings)
+        notes += [Note(n.pitch, n.start + start, n.end + start, n.amplitude, n.cents_off, n.confidence)
+                  for n in part_notes]
+        if offset is not None:
+            offsets.append((end - start, offset))
+    notes = [n for n in notes if n.duration >= settings.min_note_ms / 1000]
+    # Report the longest stretch's tuning: one number for the take, as before.
+    offset = max(offsets)[1] if offsets else None
+    ranges = ", ".join(f"{f} {s:.1f}-{e:.1f} s" for s, e, f in parts) if len(parts) > 1 else f"{parts[0][2]} range"
+    return Result(notes, [], f"{settings.engine} ({ranges}) + {settings.segmenter} segmenter", offset)
+
+
+def _track_and_segment(audio, family: str, settings: Settings) -> tuple[list[Note], float | None]:
+    """Notes (times from the start of this audio) and the tuning offset, if measured."""
     import librosa
 
     import modes
     import tracking
     import whistle
 
-    family = modes.family(settings.mode)
-    audio = tracking.load(path)
-    if family == modes.AUTO:
-        family = modes.detect(audio, tracking.SAMPLE_RATE)
     if settings.engine == CREPE:
         track = tracking.track_crepe(audio, *modes.RANGES_HZ[family])
     else:
         track = tracking.track_pyin(audio, *modes.RANGES_HZ[family])
     if settings.segmenter == HOLD:
         onsets = librosa.onset.onset_detect(y=audio, sr=tracking.SAMPLE_RATE, hop_length=tracking.HOP, units="frames")
-        notes = whistle.track_to_notes(track.f0_hz, track.voiced_prob, set(onsets.tolist()), track.dt)
-        offset = None
-    elif settings.segmenter in (V1, V2):
-        notes, offset = _notes_v1(track, settings.min_note_ms, settings.segmenter, settings.tuning)
-    else:
-        raise ValueError(f"Unknown segmenter {settings.segmenter!r}; use one of {SEGMENTERS}")
-    notes = [n for n in notes if n.duration >= settings.min_note_ms / 1000]
-    return Result(notes, [], f"{settings.engine} ({family} range) + {settings.segmenter} segmenter", offset)
+        return whistle.track_to_notes(track.f0_hz, track.voiced_prob, set(onsets.tolist()), track.dt), None
+    if settings.segmenter in (V1, V2):
+        return _notes_v1(track, settings.min_note_ms, settings.segmenter, settings.tuning)
+    raise ValueError(f"Unknown segmenter {settings.segmenter!r}; use one of {SEGMENTERS}")
 
 
 def _notes_v1(track, min_note_ms: float, version: str = V1, tuning: str = "global") -> tuple[list[Note], float]:

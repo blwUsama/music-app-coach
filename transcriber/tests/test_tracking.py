@@ -45,6 +45,22 @@ class ModeDetectionTests(unittest.TestCase):
         voice = sum(sine(150 * k, 1.0, 0.3 / k) for k in range(1, 12))
         self.assertEqual(modes.detect(voice, tracking.SAMPLE_RATE), modes.VOICE)
 
+    def test_hum_then_whistle_without_a_pause_splits_where_it_changes(self):
+        import modes
+
+        voice = sum(sine(150 * k, 5.0, 0.3 / k) for k in range(1, 12))
+        take = np.concatenate([voice, sine(1400, 5.0, 0.3)])
+        found = modes.regions(take, tracking.SAMPLE_RATE)
+        self.assertEqual([m for _, _, m in found], [modes.VOICE, modes.WHISTLE])
+        self.assertAlmostEqual(found[0][1], 5.0, delta=modes.BORDER_SEARCH_S + modes.STEP_S)
+        self.assertEqual((found[0][0], found[-1][1]), (0.0, 10.0))
+
+    def test_one_mode_is_one_region(self):
+        import modes
+
+        found = modes.regions(sine(1400, 6.0, 0.3), tracking.SAMPLE_RATE)
+        self.assertEqual([m for _, _, m in found], [modes.WHISTLE])
+
     def test_aliases(self):
         import modes
 
