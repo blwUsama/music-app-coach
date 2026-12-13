@@ -11,11 +11,12 @@ import type { createSongList } from '../ui/songList'
 import { deleteSong, saveSong, saveSongAsNew } from './api'
 import { createEditPanel } from './editPanel'
 import { createHumPanel } from './humPanel'
+import { createLobbyPanel } from './lobbyPanel'
 import { createPianoRoll } from './pianoRoll'
 import { createPracticePanel } from './practicePanel'
 import './prototype.css'
 
-type Tab = 'edit' | 'practice' | 'hum'
+type Tab = 'edit' | 'practice' | 'hum' | 'lobby'
 
 export interface PrototypeOptions {
   player: Player
@@ -146,6 +147,15 @@ export function mountPrototype({ player, container, songList, loadSong }: Protot
     selectTab('edit')
   })
 
+  const lobby = createLobbyPanel({
+    currentSongId: () => current?.id ?? null,
+    loadSong: async (id) => {
+      songList.select(id)
+      await loadSong(id)
+    },
+    goRecord: () => selectTab('practice'),
+  })
+
   async function refreshSongList(selectId: string) {
     songList.render(await fetchSongs())
     songList.select(selectId)
@@ -159,12 +169,13 @@ export function mountPrototype({ player, container, songList, loadSong }: Protot
       <button role="tab" data-tab="edit">Edit notes</button>
       <button role="tab" data-tab="practice">Practice &amp; coach</button>
       <button role="tab" data-tab="hum">Hum a melody</button>
+      <button role="tab" data-tab="lobby">Hum-off lobby</button>
     </div>
   `
-  root.append(roll.element, edit.element, practice.element, hum.element)
+  root.append(roll.element, edit.element, practice.element, hum.element, lobby.element)
   container.append(root)
 
-  const panels: Record<Tab, HTMLElement> = { edit: edit.element, practice: practice.element, hum: hum.element }
+  const panels: Record<Tab, HTMLElement> = { edit: edit.element, practice: practice.element, hum: hum.element, lobby: lobby.element }
   let tab: Tab = 'edit'
   function selectTab(next: Tab) {
     if (tab === 'hum' && next !== 'hum') hum.cancel()
